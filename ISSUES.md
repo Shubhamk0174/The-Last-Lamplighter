@@ -2,23 +2,19 @@
 
 ## Known Issues / Limitations
 
-- **Pointer lock in sandboxed / headless environments:** Headless Chromium may reject or ignore `requestPointerLock()` unless triggered by a real user gesture in a normal desktop window. Keyboard movement, jumping, and debug panel work regardless; mouse orbit requires manual testing in a regular desktop browser.
-- **Large compat WASM bundle size:** `@dimforge/rapier3d-compat@0.21.0` inlines its WebAssembly binary as base64, producing a single ~4.9 MB minified JS chunk (~1.8 MB gzip). Acceptable for Phase 1; later phases can switch to dynamic import or split vendor chunks (or `@dimforge/rapier3d` with Vite WASM plugin) to speed initial paint.
-- **TypeScript 6.0.3 pin:** `typescript@7.1.2` is currently latest on npm, but `typescript-eslint@8.77.0` requires `typescript >=4.8.4 <6.1.0`. Revisit once `typescript-eslint` adds native TS 7 support.
-- **Unlit camera-facing sign edge case:** Signboards are readable on both front and back faces, with no collision volume, so players can walk straight past them at ramp/stair entrances.
-- **No mid-air animation or lantern sway yet:** Deferred to later phases when Mira's GLB model is added.
+- **Hardware GPU 60 fps not yet measured:** Headless Chromium tests ran under CPU SwiftShader WebGL (~13–14 fps). Scene complexity is well under budget (`34–58` draw calls, `~36–38k` triangles across the entire island), so verify steady `60 fps` at 1080p on your desktop GPU.
+- **Full path walk times not manually timed in real-time browser:** Unit tests verify exact polyline lengths and slopes at `2.2 m/s` (`dock → square` in `15–25 s`, full loop in `2.5–3.5 min`, slopes `< 30°`), and automated tests verified zone landings + dock water respawn. Manually walking every path, shortcut, and marsh stepping stone with the built-in **Path Timer** is recommended.
+- **Art style inconsistencies in `reference_image/`:** See [docs/ART_REFERENCE.md](./docs/ART_REFERENCE.md) for the two competing styles (faceted low-poly vs hand-inked), two Mira turnarounds, windmill/mirror/boardwalk/boat mismatches, and missing references to resolve before Phase 4.
+- **Compat WASM bundle size:** `@dimforge/rapier3d-compat@0.21.0` inlines WASM as base64 into a single ~4.98 MB minified JS chunk (~1.83 MB gzip). Acceptable for greybox phases.
+- **TypeScript 6.0.3 pin:** `typescript@7.1.2` is currently latest on npm, while `typescript-eslint@8.77.0` requires `<6.1.0`.
+- **Simple barrier visuals & natural boundary tuning:** Fog barriers are currently translucent rectangular curtains; flanking rocks can be tightened if any clever jump slips around a corner.
 
 ## Manual Verification Checklist
 
-1. Walk/run (`WASD`, Arrows, `Shift`) in all directions including diagonals; verify speed matches `2.2` / `4.5 m/s` in the debug panel and diagonals are not faster.
-2. Orbit camera with mouse, zoom with scroll wheel (`2.5–6.0 m`), press `Esc` to verify pointer lock releases cleanly and click to resume.
-3. Walk up & down the `20°`, `35°`, and `45°` ramps — verify no bounce/jitter going downhill.
-4. Walk into the `60°` ramp — verify Mira slides down cleanly without climbing or getting stuck.
-5. Walk up & down `0.15 m` and `0.30 m` stairs — verify smooth autostep and downhill snap.
-6. Try walking into the `0.50 m` ledge — verify it blocks autostep and jumping clears it cleanly.
-7. Test the `1.0 m`, `1.6 m`, and `2.2 m` gaps, plus coyote time / jump buffer feel.
-8. Traverse the `0.60 m` narrow path and `1.85 m` low tunnel — verify head collision on jump and camera pull-in/ease-out with zero clipping.
-9. Turn sharply inside the tight corners maze — verify no wall sticking and no camera clipping behind walls.
-10. Walk into the respawn pit (`y < -8 m`) — verify respawn returns Mira to the last safe grounded spot on the rim.
-11. Toggle `` ` `` debug panel, enable physics wireframe (check colliders match visuals), tweak live sliders, and test Reset Tuning Defaults.
-12. Test on a 120/144 Hz display (or resize browser window & switch tabs briefly) to verify smooth interpolation and no delta-spike teleporting.
+1. Confirm steady `60 fps` at 1080p with debug panel (`` ` ``) showing `34–58` draw calls and `~36–38k` triangles.
+2. Start at Dock (`1`), start the **Path Timer**, walk to Village Square (`2`), and confirm measured time is `15–25 s`.
+3. Use `Next Step` / lamp toggles to unlock `B2`–`B6`, `S1` (`L3`), and `S2` (`L4`); confirm barriers hide/disable and lamp halos + lighthouse rotating beam illuminate.
+4. Walk the full main loop (`1 → 2 → 3 → 4 → 5 → 6 → 2`) with the **Path Timer** and verify `2.5–3.5 min`, smooth slopes, no stuck corners, and no camera clipping behind cottages, trees, chapel walls, or lighthouse.
+5. Walk off the Dock pier and Marsh boardwalk/stepping stones into deep water and verify the short dark fade respawns Mira on solid ground (not on a stepping stone).
+6. Open the **Top-Down Map (`M`)** and verify zone labels, Mira's directional arrow, barriers, lamps, and shortcuts update live.
+7. Test **Switch to Test Course** (and back to **Island**) via the debug panel to confirm clean transitions and zero console errors.
