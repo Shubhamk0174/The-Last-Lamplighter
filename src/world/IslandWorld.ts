@@ -35,6 +35,7 @@ import {
   buildInstancedClusters,
   distanceToNearestPath,
   fbm2D,
+  ISLAND_BOUNDARY_WALLS,
   ISLAND_GRID_SEGMENTS,
   ISLAND_LAMPS,
   ISLAND_SHORTCUT_GATES,
@@ -226,6 +227,7 @@ export class IslandWorld {
     this.buildLamps(physics);
     this.buildFogBarriers(physics);
     this.buildShortcutGates(physics);
+    this.buildNaturalBoundaryWalls(physics);
     this.batchStaticStructures();
   }
 
@@ -1717,6 +1719,177 @@ export class IslandWorld {
 
       this.shortcutVisuals.set(g.id, { mesh: door, collider, baseY: g.position.y, open: false });
     }
+  }
+
+  /**
+   * Builds continuous natural rock bluffs, mossy stone ridges, and dense hedge banks
+   * anchored directly to every fog barrier and shortcut gate pier so no locked zone
+   * can be bypassed around open grass or jumped over. Merged into 1 draw call.
+   */
+  private buildNaturalBoundaryWalls(physics: PhysicsWorld): void {
+    const parts: THREE.BufferGeometry[] = [];
+    const tmpColor = new THREE.Color();
+
+    const pushPart = (geom: THREE.BufferGeometry, hex: number): void => {
+      const g = geom.index ? geom.toNonIndexed() : geom;
+      g.deleteAttribute('uv');
+      if (!(g.getAttribute('normal') instanceof THREE.BufferAttribute)) g.computeVertexNormals();
+      const pos = g.getAttribute('position');
+      tmpColor.setHex(hex);
+      const colors = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i += 1) {
+        colors[i * 3] = tmpColor.r;
+        colors[i * 3 + 1] = tmpColor.g;
+        colors[i * 3 + 2] = tmpColor.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      for (const k of Object.keys(g.attributes)) {
+        if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
+      }
+      parts.push(g);
+    };
+
+    let seed = 1;
+    const hash = (n: number): number => {
+      const s = Math.sin(n * 91.7 + 13.3) * 43758.5453;
+      return s - Math.floor(s);
+    };
+
+    const rockColors = [0x676f6d, 0x5c6463, 0x737974, 0x535c5c];
+    const hedgeColors = [0x3d6731, 0x487639, 0x335929, 0x4f7c3c];
+    const marshColors = [0x4c5850, 0x586357, 0x424d47, 0x5e6b58];
+
+    for (const wall of ISLAND_BOUNDARY_WALLS) {
+      for (let i = 0; i < wall.points.length - 1; i += 1) {
+        const a = wall.points[i];
+        const b = wall.points[i + 1];
+        if (!a || !b) continue;
+        const dx = b[0] - a[0];
+        const dz = b[1] - a[1];
+        const len = Math.hypot(dx, dz);
+        if (len < 0.25) continue;
+
+        const yaw = Math.atan2(dx, dz);
+        const mx = (a[0] + b[0]) * 0.5;
+        const mz = (a[1] + b[1]) * 0.5;
+        const hyA = sampleIslandHeight(a[0], a[1]);
+        const hyB = sampleIslandHeight(b[0], b[1]);
+        const hyM = sampleIslandHeight(mx, mz);
+        const minGround = Math.min(hyA, hyB, hyM);
+        const maxGround = Math.max(hyA, hyB, hyM);
+        const colBottom = minGround - 1.5;
+        const colTop = maxGround + wall.height;
+
+        // Solid Rapier wall collider extending deep below terrain & high above jump apex.
+        const col = physics.createStaticBox({
+          halfExtents: {
+            x: wall.thickness * 0.5,
+            y: (colTop - colBottom) * 0.5,
+            z: (len + 0.5) * 0.5,
+          },
+          position: { x: mx, y: (colBottom + colTop) * 0.5, z: mz },
+          rotationEuler: { x: 0, y: yaw, z: 0 },
+        });
+        this.unsafeColliderHandles.add(col.handle);
+
+        // Skip visual geometry for submerged pond ridge below ocean surface.
+        if (wall.id === 'wall-pond-seam') continue;
+
+        const palette =
+          wall.style === 'hedge'
+            ? hedgeColors
+            : wall.style === 'marsh-rock'
+              ? marshColors
+              : rockColors;
+
+        // Build grounded continuous wall courses matching exact segment geometry & biome style.
+        const stepM = wall.style === 'hedge' ? 2.1 : 2.8;
+        const count = Math.max(2, Math.ceil(len / stepM));
+        const segSubLen = len / count;
+
+        for (let k = 0; k < count; k += 1) {
+          const t0 = k / count;
+          const t1 = (k + 1) / count;
+          const tm = (t0 + t1) * 0.5;
+          const x = a[0] + dx * tm;
+          const z = a[1] + dz * tm;
+          const g0 = sampleIslandHeight(a[0] + dx * t0, a[1] + dz * t0);
+          const g1 = sampleIslandHeight(a[0] + dx * t1, a[1] + dz * t1);
+          const gm = sampleIslandHeight(x, z);
+          if (Math.max(g0, g1, gm) < WATER_LEVEL_Y - 0.8) continue;
+
+          const baseY = Math.min(g0, g1, gm) - 0.7;
+          const r1 = hash(seed++);
+          const r2 = hash(seed++);
+          const r3 = hash(seed++);
+
+          if (wall.style === 'hedge') {
+            const topY = Math.max(g0, g1, gm) + wall.height * 0.56 + r2 * 0.28;
+            const bodyH = Math.max(1.2, topY - baseY);
+            const stoneBaseH = Math.min(0.9, bodyH * 0.34);
+            const stoneG = new THREE.BoxGeometry(
+              wall.thickness * 0.88,
+              stoneBaseH + 0.5,
+              segSubLen + 0.3,
+            ).toNonIndexed();
+            stoneG.rotateY(yaw);
+            stoneG.translate(x, baseY + (stoneBaseH + 0.5) * 0.5, z);
+            pushPart(stoneG, rockColors[Math.floor(r1 * rockColors.length)] ?? 0x626a68);
+
+            const hedgeH = Math.max(1.1, bodyH - stoneBaseH);
+            const hedgeG = new THREE.BoxGeometry(
+              wall.thickness * (0.95 + r3 * 0.14),
+              hedgeH,
+              segSubLen + 0.34,
+            ).toNonIndexed();
+            hedgeG.rotateY(yaw + (r2 - 0.5) * 0.04);
+            hedgeG.translate(x, baseY + stoneBaseH + hedgeH * 0.5, z);
+            pushPart(hedgeG, hedgeColors[Math.floor(r2 * hedgeColors.length)] ?? 0x3d6731);
+          } else {
+            const wallTopY = Math.max(g0, g1, gm) + wall.height * 0.55 + r2 * 0.4;
+            const wallH = Math.max(1.4, wallTopY - baseY);
+            const slabG = new THREE.CylinderGeometry(
+              wall.thickness * (0.42 + r1 * 0.12),
+              wall.thickness * (0.62 + r3 * 0.14),
+              wallH,
+              5,
+            ).toNonIndexed();
+            slabG.scale(1.0, 1.0, Math.max(1.0, (segSubLen * 0.68) / wall.thickness));
+            slabG.rotateY(yaw + (r3 - 0.5) * 0.25);
+            slabG.translate(x, baseY + wallH * 0.5, z);
+            pushPart(slabG, palette[Math.floor(r1 * palette.length)] ?? 0x5c6463);
+
+            if (wall.style === 'rock-hedge') {
+              const capG = new THREE.BoxGeometry(
+                wall.thickness * 0.86,
+                0.55 + r2 * 0.25,
+                segSubLen + 0.28,
+              ).toNonIndexed();
+              capG.rotateY(yaw);
+              capG.translate(x, wallTopY - 0.12, z);
+              pushPart(capG, hedgeColors[Math.floor(r3 * hedgeColors.length)] ?? 0x3d6731);
+            }
+          }
+        }
+      }
+    }
+
+    if (parts.length === 0) return;
+    const merged = this.ab.trackGeom(mergeGeometries(parts, false));
+    for (const p of parts) p.dispose();
+    const mat = this.ab.trackMat(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.94,
+        metalness: 0.02,
+        flatShading: true,
+      }),
+    );
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.name = 'NaturalBoundaryWalls';
+    this.group.add(mesh);
   }
 
   private attachClip(

@@ -85,6 +85,17 @@ export interface ShortcutGateDef {
   depth: number;
 }
 
+export interface BoundaryWallDef {
+  id: string;
+  style: 'rock-hedge' | 'hedge' | 'marsh-rock' | 'cliff-rock';
+  /** Wall polyline points in world (x, z). */
+  points: [number, number][];
+  /** Full thickness in meters (used identically for Rapier collider & visual). */
+  thickness: number;
+  /** Wall height above local terrain in meters (> 3 m prevents jumping over). */
+  height: number;
+}
+
 export interface LampDef {
   id: LampId;
   zoneId: ZoneId;
@@ -325,7 +336,7 @@ export const ISLAND_ZONES: ZoneDef[] = [
       id: 'B3',
       zoneId: 'orchard',
       label: 'Orchard Fog Barrier',
-      position: { x: -18.8, y: 3.3, z: 14.4 },
+      position: { x: -15.6, y: 3.1, z: 17.4 },
       yawRad: -0.78,
       width: 5.5,
       height: 4.0,
@@ -420,6 +431,160 @@ export const ISLAND_SHORTCUT_GATES: ShortcutGateDef[] = [
     depth: 0.55,
   },
 ];
+
+/**
+ * Returns exact world-space (x, z) coordinates of a fog barrier or shortcut gate's left/right piers.
+ * Used to anchor continuous natural boundary walls with zero drift from gate positions.
+ */
+export function getGateEndpoints(gate: {
+  position: Vec3XYZ;
+  yawRad: number;
+  width: number;
+}): { left: [number, number]; right: [number, number] } {
+  const hw = gate.width * 0.5;
+  const cx = Math.cos(gate.yawRad);
+  const sx = Math.sin(gate.yawRad);
+  return {
+    left: [gate.position.x - hw * cx, gate.position.z + hw * sx],
+    right: [gate.position.x + hw * cx, gate.position.z - hw * sx],
+  };
+}
+
+function buildIslandBoundaryWalls(): BoundaryWallDef[] {
+  const b2 = ISLAND_ZONES.find((z) => z.id === 'village')?.barrier;
+  const b3 = ISLAND_ZONES.find((z) => z.id === 'orchard')?.barrier;
+  const b4 = ISLAND_ZONES.find((z) => z.id === 'marsh')?.barrier;
+  const b5 = ISLAND_ZONES.find((z) => z.id === 'chapel')?.barrier;
+  const b6 = ISLAND_ZONES.find((z) => z.id === 'lighthouse')?.barrier;
+  const s1 = ISLAND_SHORTCUT_GATES.find((g) => g.id === 'S1');
+  const s2 = ISLAND_SHORTCUT_GATES.find((g) => g.id === 'S2');
+  if (!b2 || !b3 || !b4 || !b5 || !b6 || !s1 || !s2) return [];
+
+  const B2 = getGateEndpoints(b2);
+  const B3 = getGateEndpoints(b3);
+  const B4 = getGateEndpoints(b4);
+  const B5 = getGateEndpoints(b5);
+  const B6 = getGateEndpoints(b6);
+  const S1 = getGateEndpoints(s1);
+  const S2 = getGateEndpoints(s2);
+
+  return [
+    // 1) Dock <-> Village harbor bluff line (anchored directly to B2 piers)
+    {
+      id: 'wall-dock-west',
+      style: 'rock-hedge',
+      thickness: 1.8,
+      height: 3.6,
+      points: [[-58, 37], [-32, 37], [-12, 37.5], [3.5, 37.6], [6.8, 35.8], B2.left],
+    },
+    {
+      id: 'wall-dock-east',
+      style: 'rock-hedge',
+      thickness: 1.8,
+      height: 3.6,
+      points: [B2.right, [24, 34.5], [42, 32], [60, 30]],
+    },
+
+    // 2) Village <-> Orchard & Marsh-approach corridor (anchored to B3 & B4.left)
+    {
+      id: 'wall-village-orchard-west',
+      style: 'hedge',
+      thickness: 1.6,
+      height: 3.4,
+      points: [[-60, 23], [-42, 22.5], [-28, 22.5], [-21.5, 19.8], B3.left],
+    },
+    {
+      id: 'wall-village-orchard-east',
+      style: 'hedge',
+      thickness: 1.6,
+      height: 3.4,
+      points: [B3.right, [-9.5, 16.5], [-1.0, 16.2], [9.5, 16.0], [14.8, 14.5], B4.left],
+    },
+    // East edge of Village sealing directly to Dock east wall
+    {
+      id: 'wall-village-east',
+      style: 'rock-hedge',
+      thickness: 1.8,
+      height: 3.6,
+      points: [B4.left, [17.8, 19.5], [20.5, 27], [24, 34.5]],
+    },
+
+    // 3) Orchard corridor <-> Marsh (B4) and Village/Orchard <-> Chapel Spine (S1)
+    {
+      id: 'wall-b4-to-s1',
+      style: 'rock-hedge',
+      thickness: 1.7,
+      height: 3.5,
+      points: [B4.right, [14.2, 5.4], S1.right],
+    },
+    {
+      id: 'wall-s1-to-pond',
+      style: 'rock-hedge',
+      thickness: 1.7,
+      height: 3.5,
+      points: [S1.left, [5.8, 1.5], [4.5, -2.5]],
+    },
+
+    // 4) Marsh <-> Chapel (anchored to B5 piers)
+    {
+      id: 'wall-b5-west',
+      style: 'marsh-rock',
+      thickness: 1.8,
+      height: 3.6,
+      points: [B5.left, [29, -14.2], [19, -11.8], [10.5, -8.0], [4.5, -2.5]],
+    },
+    {
+      id: 'wall-b5-east',
+      style: 'marsh-rock',
+      thickness: 1.8,
+      height: 3.6,
+      points: [B5.right, [47, -11], [62, -13]],
+    },
+
+    // 5) Chapel <-> Lighthouse (anchored to B6 piers)
+    {
+      id: 'wall-b6-north',
+      style: 'cliff-rock',
+      thickness: 1.9,
+      height: 4.0,
+      points: [B6.right, [6.2, -46], [5.5, -62]],
+    },
+    {
+      id: 'wall-b6-south',
+      style: 'cliff-rock',
+      thickness: 1.9,
+      height: 3.8,
+      points: [B6.left, [4.8, -20], [4.5, -8], [4.5, -2.5]],
+    },
+
+    // 6) Orchard <-> Lighthouse cliffside shortcut (anchored to S2 piers)
+    {
+      id: 'wall-s2-west',
+      style: 'cliff-rock',
+      thickness: 1.9,
+      height: 3.8,
+      points: [S2.left, [-35, -17.5], [-58, -15]],
+    },
+    {
+      id: 'wall-s2-east',
+      style: 'cliff-rock',
+      thickness: 1.9,
+      height: 3.8,
+      points: [S2.right, [-12, -16], [-5.5, -10], [-3.8, -2.5]],
+    },
+
+    // 7) Submerged pond ridge preventing shallow-water wading bypass between east & west banks
+    {
+      id: 'wall-pond-seam',
+      style: 'marsh-rock',
+      thickness: 1.8,
+      height: 1.8,
+      points: [[-3.8, -2.5], [1.5, -3.5], [4.5, -2.5]],
+    },
+  ];
+}
+
+export const ISLAND_BOUNDARY_WALLS: BoundaryWallDef[] = buildIslandBoundaryWalls();
 
 export const ISLAND_LAMPS: LampDef[] = [
   {

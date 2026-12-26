@@ -529,7 +529,13 @@ export class Game {
   private render(alpha: number, clampedDt: number, rawDt: number): void {
     const transform = this.player.getInterpolatedTransform(alpha);
     const playerTelemetry = this.player.getTelemetry();
-    this.playerVisual.sync(transform, playerTelemetry.sliding);
+    this.playerVisual.sync(transform, {
+      sliding: playerTelemetry.sliding,
+      horizontalSpeed: playerTelemetry.horizontalSpeed,
+      grounded: playerTelemetry.grounded,
+      velocityY: playerTelemetry.velocity.y,
+      dt: clampedDt,
+    });
 
     if (this.camera.isFreeCam) {
       const freeInput = this.input.consumeFreeCamInput();
