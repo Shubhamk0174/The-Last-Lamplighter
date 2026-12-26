@@ -171,7 +171,7 @@ export const ASSET_REGISTRY: readonly AssetDefinition[] = [
       'Ruined_stone_chapel_at_dusk_4589b393.png',
     ],
     targetHeightMeters: 8.5,
-    triBudget: 12000,
+    triBudget: 14500,
     maxDrawCalls: 5,
     notes:
       'Hollow Gothic stone ruins, pointed portal, circular rose window, double-arch arcades, ivy.',
