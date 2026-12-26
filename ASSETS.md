@@ -1,17 +1,49 @@
 # Assets Inventory
 
-Phase 1 & Phase 2 use **no external art, models, textures, or audio files**. All visuals are procedural greybox geometry, vertex colors, and runtime canvas textures. Images in `reference_image/` are never loaded by the app — see [docs/ART_REFERENCE.md](./docs/ART_REFERENCE.md).
+Hollowmere Island loads **33 Blender-authored GLBs** via `IslandGlbLibrary` (`src/world/islandGlbLoader.ts`), keeps **4 rigged NPC GLBs** ready for Phase 3 placement, and intentionally keeps **Mira** and her **leather satchel** as procedural TypeScript proxies. Images in `reference_image/` are never loaded by the app — see [docs/ART_REFERENCE.md](./docs/ART_REFERENCE.md).
 
-## Procedural Assets
+## Procedural Proxies (Kept Intentionally)
 
-| Asset                                                 | Generator                                      | Usage                                                                                                                          |
-| ----------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Hollowmere Island terrain (`112×112`, vertex-colored) | `src/world/IslandWorld.ts`                     | Single-draw-call heightfield + Rapier trimesh                                                                                  |
-| Greybox landmarks & buildings (batched)               | `src/world/IslandWorld.ts`                     | Pier, boats, well, cottages, bakery, windmill+sails, shed, chapel+mirrors, lighthouse+keeper's cottage, lamps, barriers, gates |
-| Instanced scatter sets                                | `src/world/IslandWorld.ts` + `islandLayout.ts` | Apple trees, pines, dead marsh trees, rocks, reeds, fences, boardwalk decks, stepping stones                                   |
-| Top-down island map backdrop                          | `src/debug/TopDownMap.ts`                      | Cached 2D canvas elevation map                                                                                                 |
-| 1 m × 1 m greybox grid & signage (Phase 1)            | `src/world/gridTexture.ts`                     | Switchable Phase 1 test course                                                                                                 |
-| Mira placeholder capsule                              | `src/player/PlayerVisual.ts`                   | Decoupled `1.35 m` capsule + facing visor + chest beacon + foot shadow ring                                                    |
+| Asset                         | Generator                                | Usage                                                                                               |
+| ----------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Mira (`1.35 m`, articulated)  | `src/assets/batch1/miraCharacter.ts`     | Active player visual via `src/player/PlayerVisual.ts` (idle, walk, run, jump, lantern sway)         |
+| Leather Satchel (hip-mounted) | `src/assets/batch1/leatherSatchel.ts`    | Mounted inside `miraCharacter.ts` on Mira's left hip                                                |
+| Moth Stone (fallback/studio)  | `src/assets/batch1/mothStone.ts`         | Studio preview helper (`PROP_MOTH_STONE.glb` is used on the island)                                 |
+| Island terrain & water        | `src/world/IslandWorld.ts`               | Single-draw-call `96×96` vertex-colored heightfield + Rapier trimesh + animated ocean plane         |
+| Natural boundary walls        | `src/world/IslandWorld.ts`               | Single-draw-call stone bluffs, retaining walls, and hedges anchored to `B2`–`B6` and `S1`–`S2`      |
+| Marsh boardwalk & stones      | `src/world/IslandWorld.ts`               | Timber lake bridge, octagonal hub deck, catenary ropes, mossy stepping stones                       |
+| Procedural fallbacks          | `src/world/assets/*.ts`                  | Instant greybox silhouettes shown only until GLBs finish loading                                    |
+| Top-down island map backdrop  | `src/debug/TopDownMap.ts`                | Cached 2D canvas elevation map                                                                      |
+| 1 m × 1 m greybox grid (Ph 1) | `src/world/gridTexture.ts`               | Switchable Phase 1 test course                                                                      |
+
+> Note: `tools/blender/build_mira.py` is committed for reference only — **`CHAR_MIRA.glb` is intentionally not built or loaded.**
+
+## Active Island GLBs (33 loaded via `IslandGlbLibrary`)
+
+- **Buildings (7):** `BLD_COTTAGE`, `BLD_BAKERY`, `BLD_WINDMILL`, `BLD_CHAPEL_RUINS`, `BLD_LIGHTHOUSE`, `BLD_ORCHARD_SHED`, `BLD_KEEPER_COTTAGE`
+- **Structures (2):** `STRUCT_PIER`, `STRUCT_FOOTBRIDGE`
+- **Props (13):** `PROP_ROWBOAT`, `PROP_WINDMILL_CRANK`, `PROP_CHAPEL_MIRROR`, `PROP_PATH_LANTERN`, `PROP_MOTH_STONE`, `PROP_SET_DOCK`, `PROP_FENCE`, `PROP_CRATE`, `PROP_BARREL`, `PROP_BENCH`, `PROP_WELL`, `PROP_SIGNPOST`, `PROP_BREAD_STALL`
+- **Great Lamps (5):** `LAMP_L1_VILLAGE`, `LAMP_L2_ORCHARD`, `LAMP_L3_MARSH`, `LAMP_L4_CHAPEL`, `LAMP_L5_LIGHTHOUSE`
+- **Nature (5):** `NAT_TREE_APPLE`, `NAT_TREE_PINE`, `NAT_TREE_MARSH`, `NAT_ROCK_SET`, `NAT_FOLIAGE_MARSH`
+- **Creature (1):** `CRIT_AMBER_MOTH` (Wick — guide moth, clip `Flutter`)
+
+## Rigged NPC GLBs (4 committed, pending Phase 3 placement)
+
+All four include clips `Idle`, `Walk`, `Run`, `Jump`, `Talk`:
+
+- `public/assets/models/CHAR_BAKER.glb` — Nila (5,188 tris, 3 prims)
+- `public/assets/models/CHAR_BOY.glb` — Pip (5,552 tris, 2 prims)
+- `public/assets/models/CHAR_FERRYMAN.glb` — Bram (5,372 tris, 3 prims)
+- `public/assets/models/CHAR_KEEPER_GHOST.glb` — Elian (5,168 tris, 4 prims)
+
+## Other Model Folder Files
+
+- `PROP_SET_VILLAGE.glb` exists in `public/assets/models/` (individual split village props are loaded instead).
+
+## Planned Phase 3 Simple Item Proxies (Not Built Yet)
+
+- **Elian's Lamp Pole pickup** (resting by the village well before Chapter 1 pickup)
+- **Windmill Crank Handle pickup** (hidden by the orchard shed crates for Chapter 2)
 
 ## Runtime Libraries
 
