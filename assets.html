@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Last Lamplighter — Asset Studio</title>
+  </head>
+  <body>
+    <div id="studio-root" class="studio-shell">
+      <header class="studio-header">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <h1>The Last Lamplighter <span class="brand-sub">Asset Studio</span></h1>
+        </div>
+        <div class="header-actions">
+          <span id="studio-batch-badge" class="badge">Batch 0 · Kit &amp; Studio</span>
+          <a class="link-btn" href="./index.html">Open Game →</a>
+        </div>
+      </header>
+
+      <aside id="asset-sidebar" class="studio-sidebar" aria-label="Asset browser"></aside>
+
+      <main class="studio-viewport">
+        <canvas id="studio-canvas" aria-label="3D Asset turntable viewport"></canvas>
+
+        <div class="viewport-label">
+          <div id="viewport-asset-name" class="vp-name">Loading…</div>
+          <div id="viewport-asset-id" class="vp-id"></div>
+        </div>
+
+        <div class="studio-toolbar" role="toolbar" aria-label="Viewport controls">
+          <div class="tool-group">
+            <button type="button" data-view="threeQuarter" class="active" title="Key 1">3/4</button>
+            <button type="button" data-view="front" title="Key 2">Front</button>
+            <button type="button" data-view="side" title="Key 3">Side</button>
+            <button type="button" data-view="back" title="Key 4">Back</button>
+            <button type="button" data-view="top" title="Key 5">Top</button>
+          </div>
+          <div class="tool-sep"></div>
+          <div class="tool-group">
+            <button type="button" id="btn-turntable" title="Key R">Spin</button>
+            <button type="button" id="btn-scale" class="active" title="Key S">Scale</button>
+            <button type="button" id="btn-wireframe" title="Key W">Wire</button>
+            <button type="button" id="btn-lit" class="active" title="Key L">Lit</button>
+          </div>
+          <div class="tool-sep"></div>
+          <div class="tool-group">
+            <button type="button" data-mood="studio" class="active">Studio</button>
+            <button type="button" data-mood="daylight">Day</button>
+            <button type="button" data-mood="dusk">Dusk</button>
+          </div>
+          <div class="tool-sep"></div>
+          <button type="button" id="btn-capture" class="capture-btn">4-View PNG</button>
+        </div>
+
+        <div id="studio-error" class="studio-error hidden" role="alert"></div>
+      </main>
+
+      <aside
+        id="metrics-panel"
+        class="studio-inspector"
+        aria-label="Asset metrics and info"
+      ></aside>
+    </div>
+    <script type="module" src="/src/assets/viewer/main.ts"></script>
+  </body>
+</html>
