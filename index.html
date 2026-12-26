@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Last Lamplighter — Phase 1 Movement Test</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="The Last Lamplighter 3D viewport"></canvas>
+
+      <div id="loading-overlay" class="overlay" role="status" aria-live="polite">
+        <div class="panel">
+          <h1>The Last Lamplighter</h1>
+          <p class="subtitle">Phase 1 · Movement Foundation</p>
+          <p id="loading-status">Initializing physics &amp; renderer…</p>
+          <div class="spinner" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div id="play-overlay" class="overlay hidden" role="dialog" aria-modal="true">
+        <div class="panel">
+          <h1>The Last Lamplighter</h1>
+          <p class="subtitle">Phase 1 · Greybox Movement Test Course</p>
+          <button id="play-button" type="button">Click to Play</button>
+          <ul class="controls-list">
+            <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows — Move</li>
+            <li><kbd>Shift</kbd> — Run</li>
+            <li><kbd>Space</kbd> — Jump</li>
+            <li><kbd>Mouse</kbd> — Orbit camera</li>
+            <li><kbd>Scroll</kbd> — Zoom (2.5–6 m)</li>
+            <li><kbd>`</kbd> — Toggle debug panel</li>
+            <li><kbd>Esc</kbd> — Release mouse</li>
+          </ul>
+        </div>
+      </div>
+
+      <div id="error-overlay" class="overlay hidden" role="alert">
+        <div class="panel error-panel">
+          <h1>WebGL2 Required</h1>
+          <p id="error-message">
+            This game requires a browser and GPU driver with WebGL2 support.
+          </p>
+        </div>
+      </div>
+
+      <div id="hud-hint" class="hud-hint hidden">
+        <span><kbd>`</kbd> Debug</span>
+        <span><kbd>Esc</kbd> Pause / Unlock Mouse</span>
+      </div>
+
+      <aside id="debug-panel" class="debug-panel hidden" aria-label="Debug panel"></aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
