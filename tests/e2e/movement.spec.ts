@@ -1,0 +1,73 @@
+import { expect, test } from '@playwright/test';
+
+interface DebugSnapshot {
+  player: {
+    position: { x: number; y: number; z: number };
+    horizontalSpeed: number;
+    grounded: boolean;
+    sliding: boolean;
+    slopeAngleDeg: number;
+    respawnCount: number;
+  };
+  cameraDistance: number;
+  drawCalls: number;
+  triangles: number;
+  stepCount: number;
+}
+
+test('loads the test course, enters play, moves the character, jumps, and toggles debug panel', async ({
+  page,
+}) => {
+  const consoleErrors: string[] = [];
+  const consoleWarnings: string[] = [];
+  const pageErrors: string[] = [];
+
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+    if (msg.type() === 'warning') consoleWarnings.push(msg.text());
+  });
+  page.on('pageerror', (err) => {
+    pageErrors.push(err.message);
+  });
+
+  await page.goto('/');
+
+  // Wait for loading overlay to clear and play button to appear.
+  const playButton = page.locator('#play-button');
+  await expect(playButton).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#loading-overlay')).toBeHidden();
+
+  // Wait for debug hook to be ready and initial settled state.
+  await page.waitForFunction(() => typeof window.__GAME_DEBUG__ === 'function');
+  await playButton.click();
+  await expect(page.locator('#play-overlay')).toBeHidden();
+
+  const before = await page.evaluate(() => window.__GAME_DEBUG__?.() as DebugSnapshot);
+  expect(before.stepCount).toBeGreaterThanOrEqual(0);
+
+  // Move forward (W) for ~900 ms.
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(900);
+  await page.keyboard.up('KeyW');
+
+  const afterWalk = await page.evaluate(() => window.__GAME_DEBUG__?.() as DebugSnapshot);
+  const movedZ = before.player.position.z - afterWalk.player.position.z;
+  expect(movedZ).toBeGreaterThan(0.5);
+
+  // Jump on Space and confirm player gains height.
+  await page.keyboard.down('Space');
+  await page.waitForTimeout(220);
+  const midJump = await page.evaluate(() => window.__GAME_DEBUG__?.() as DebugSnapshot);
+  await page.keyboard.up('Space');
+  expect(midJump.player.position.y).toBeGreaterThan(afterWalk.player.position.y + 0.15);
+
+  // Toggle debug panel with backquote key.
+  await page.keyboard.press('Backquote');
+  await expect(page.locator('#debug-panel')).toBeVisible();
+  await expect(page.locator('#debug-panel')).toContainText('Player Speed');
+
+  // Verify no unexpected errors or warnings from our app.
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+  expect(consoleWarnings).toEqual([]);
+});
