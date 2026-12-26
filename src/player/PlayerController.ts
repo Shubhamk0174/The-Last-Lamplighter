@@ -1,0 +1,379 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import type { GameConfig } from '../config/gameConfig';
+import type { PhysicsWorld } from '../physics/PhysicsWorld';
+import type { InputSnapshot } from '../input/actions';
+import {
+  computeCameraRelativeDirection,
+  computeDownhillTangent,
+  computeJumpVelocity,
+  computeSlopeAngleDeg,
+  dampAngleRad,
+  degToRad,
+  integrateVerticalMotion,
+  lerpAngleRad,
+  lerpVec3,
+  stepHorizontalVelocity,
+  stepJumpTimers,
+  type JumpTimingState,
+  type Vec2,
+  type Vec3,
+} from './movementMath';
+
+export interface PlayerTelemetry {
+  position: Vec3;
+  velocity: Vec3;
+  horizontalSpeed: number;
+  grounded: boolean;
+  sliding: boolean;
+  slopeAngleDeg: number;
+  yawRad: number;
+  respawnCount: number;
+}
+
+export interface InterpolatedTransform {
+  /** World-space position of Mira's feet. */
+  position: Vec3;
+  /** Facing yaw in radians (0 faces -Z). */
+  yawRad: number;
+}
+
+/**
+ * Drives the kinematic capsule body using Rapier's KinematicCharacterController.
+ * Completely independent of the visual mesh so a GLB character can replace it later.
+ */
+export class PlayerController {
+  private readonly config: GameConfig;
+  private readonly physics: PhysicsWorld;
+  private readonly body: RAPIER.RigidBody;
+  readonly collider: RAPIER.Collider;
+  private readonly controller: RAPIER.KinematicCharacterController;
+  readonly capsuleCenterOffsetY: number;
+
+  private prevFeetPos: Vec3;
+  private currFeetPos: Vec3;
+  private prevYawRad = 0;
+  private currYawRad = 0;
+
+  private horizontalVelocity: Vec2 = { x: 0, z: 0 };
+  private slideVelocity: Vec3 = { x: 0, y: 0, z: 0 };
+  private verticalVelocity = 0;
+
+  private jumpTiming: JumpTimingState = { coyoteTimer: 0, jumpBufferTimer: 0 };
+  private grounded = false;
+  private sliding = false;
+  private slopeAngleDeg = 0;
+  private groundedSafeTicks = 0;
+  private lastSafePos: Vec3;
+  private respawnCount = 0;
+
+  constructor(physics: PhysicsWorld, config: GameConfig) {
+    this.physics = physics;
+    this.config = config;
+
+    const radius = config.player.radius;
+    const cylinderHalfHeight = Math.max(0.05, config.player.totalHeight * 0.5 - radius);
+    this.capsuleCenterOffsetY = cylinderHalfHeight + radius;
+
+    const { body, collider } = physics.createKinematicCapsule(
+      radius,
+      cylinderHalfHeight,
+      config.player.spawnPosition,
+    );
+    this.body = body;
+    this.collider = collider;
+
+    this.controller = physics.createCharacterController(config.physics.characterOffset);
+    this.controller.setUp({ x: 0, y: 1, z: 0 });
+    this.controller.setSlideEnabled(true);
+    this.controller.setNormalNudgeFactor(0.01);
+    this.syncControllerSettings();
+
+    const spawn = { ...config.player.spawnPosition };
+    this.prevFeetPos = { ...spawn };
+    this.currFeetPos = { ...spawn };
+    this.lastSafePos = { ...spawn };
+  }
+
+  /** Re-applies live config values (called when debug panel sliders change). */
+  syncControllerSettings(): void {
+    const p = this.config.player;
+    this.controller.setOffset(this.config.physics.characterOffset);
+    this.controller.setMaxSlopeClimbAngle(degToRad(p.maxSlopeClimbAngleDeg));
+    this.controller.setMinSlopeSlideAngle(degToRad(p.minSlopeSlideAngleDeg));
+    this.controller.enableAutostep(p.autostepMaxHeight, p.autostepMinWidth, false);
+    this.controller.enableSnapToGround(p.snapToGroundDistance);
+  }
+
+  fixedUpdate(
+    fixedDt: number,
+    input: Pick<InputSnapshot, 'moveX' | 'moveY' | 'run' | 'jumpHeld' | 'jumpPressed'>,
+    cameraYawRad: number,
+  ): void {
+    const p = this.config.player;
+    const phys = this.config.physics;
+
+    // Record previous state for render interpolation.
+    this.prevFeetPos = { ...this.currFeetPos };
+    this.prevYawRad = this.currYawRad;
+
+    const desiredDir = computeCameraRelativeDirection(input.moveX, input.moveY, cameraYawRad);
+    const hasMoveInput = desiredDir.x * desiredDir.x + desiredDir.z * desiredDir.z > 1e-6;
+    const targetSpeed = hasMoveInput ? (input.run ? p.runSpeed : p.walkSpeed) : 0;
+
+    const canControlGround = this.grounded && !this.sliding;
+    this.horizontalVelocity = stepHorizontalVelocity(
+      this.horizontalVelocity,
+      desiredDir,
+      targetSpeed,
+      canControlGround ? p.groundAcceleration : p.airAcceleration,
+      canControlGround ? p.groundDeceleration : p.airDeceleration,
+      fixedDt,
+    );
+
+    // Smoothly turn character toward movement direction when moving.
+    if (hasMoveInput) {
+      const targetYaw = Math.atan2(-desiredDir.x, -desiredDir.z);
+      this.currYawRad = dampAngleRad(this.currYawRad, targetYaw, p.turnRate, fixedDt);
+    }
+
+    // Update coyote time & jump buffer (disallow jumping while sliding down steep slopes).
+    const jumpResult = stepJumpTimers(this.jumpTiming, {
+      grounded: this.grounded && !this.sliding,
+      jumpPressed: input.jumpPressed,
+      coyoteTimeSec: p.coyoteTimeSec,
+      jumpBufferSec: p.jumpBufferSec,
+      dt: fixedDt,
+    });
+    this.jumpTiming = jumpResult.nextState;
+
+    let jumpedThisTick = false;
+    if (jumpResult.shouldJump) {
+      this.verticalVelocity = computeJumpVelocity(phys.gravity, p.jumpHeight);
+      this.grounded = false;
+      this.sliding = false;
+      this.slideVelocity = { x: 0, y: 0, z: 0 };
+      this.groundedSafeTicks = 0;
+      jumpedThisTick = true;
+      // Disable ground snapping on takeoff tick so upward impulse isn't eaten.
+      this.controller.disableSnapToGround();
+    } else {
+      this.controller.enableSnapToGround(p.snapToGroundDistance);
+    }
+
+    // Vertical integration with stronger gravity when falling.
+    const verticalStep = integrateVerticalMotion({
+      velocityY: this.verticalVelocity,
+      gravity: phys.gravity,
+      fallGravityMultiplier: phys.fallGravityMultiplier,
+      dt: fixedDt,
+    });
+    this.verticalVelocity = verticalStep.nextVelocityY;
+
+    const desiredDelta: Vec3 = {
+      x: (this.horizontalVelocity.x + this.slideVelocity.x) * fixedDt,
+      y: verticalStep.deltaY + this.slideVelocity.y * fixedDt,
+      z: (this.horizontalVelocity.z + this.slideVelocity.z) * fixedDt,
+    };
+
+    // Solve move-and-slide against world geometry using Rapier's KinematicCharacterController.
+    this.controller.computeColliderMovement(
+      this.collider,
+      desiredDelta,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+    );
+
+    const corrected = this.controller.computedMovement();
+    const rawBodyPos = this.body.translation();
+    const nextBodyPos: Vec3 = {
+      x: rawBodyPos.x + corrected.x,
+      y: rawBodyPos.y + corrected.y,
+      z: rawBodyPos.z + corrected.z,
+    };
+    this.body.setNextKinematicTranslation(nextBodyPos);
+
+    this.currFeetPos = {
+      x: nextBodyPos.x,
+      y: nextBodyPos.y - this.capsuleCenterOffsetY,
+      z: nextBodyPos.z,
+    };
+
+    // Analyze floor/slope contacts from the controller's collision list.
+    const contactAnalysis = this.inspectContacts();
+    const controllerGrounded = !jumpedThisTick && this.controller.computedGrounded();
+
+    if (contactAnalysis.hitSteepSlope && !jumpedThisTick) {
+      this.sliding = true;
+      this.grounded = false;
+      this.slopeAngleDeg = contactAnalysis.steepSlopeAngleDeg;
+      const downhill = computeDownhillTangent(contactAnalysis.steepSlopeNormal);
+      this.slideVelocity = {
+        x: this.slideVelocity.x + downhill.x * p.slopeSlideAcceleration * fixedDt,
+        y: this.slideVelocity.y + downhill.y * p.slopeSlideAcceleration * fixedDt,
+        z: this.slideVelocity.z + downhill.z * p.slopeSlideAcceleration * fixedDt,
+      };
+      const slideSpeed = Math.hypot(this.slideVelocity.x, this.slideVelocity.y, this.slideVelocity.z);
+      if (slideSpeed > p.slopeSlideMaxSpeed) {
+        const scale = p.slopeSlideMaxSpeed / slideSpeed;
+        this.slideVelocity.x *= scale;
+        this.slideVelocity.y *= scale;
+        this.slideVelocity.z *= scale;
+      }
+      // Damp player input pushing straight up the steep slope.
+      this.horizontalVelocity = {
+        x: this.horizontalVelocity.x * 0.5,
+        z: this.horizontalVelocity.z * 0.5,
+      };
+      if (this.verticalVelocity < 0) {
+        this.verticalVelocity = p.groundedStickVelocity;
+      }
+      this.groundedSafeTicks = 0;
+    } else if (controllerGrounded) {
+      this.grounded = true;
+      this.sliding = false;
+      this.slideVelocity = { x: 0, y: 0, z: 0 };
+      this.slopeAngleDeg = contactAnalysis.walkableSlopeAngleDeg;
+      this.verticalVelocity = p.groundedStickVelocity;
+
+      // Record safe respawn point only on clearly walkable surfaces (not right at a steep edge).
+      if (this.slopeAngleDeg <= p.maxSlopeClimbAngleDeg - 2) {
+        this.groundedSafeTicks += 1;
+        if (this.groundedSafeTicks >= p.safePointGroundedTicks) {
+          this.lastSafePos = { ...this.currFeetPos };
+        }
+      } else {
+        this.groundedSafeTicks = 0;
+      }
+    } else {
+      this.grounded = false;
+      this.sliding = false;
+      this.slopeAngleDeg = 0;
+      this.groundedSafeTicks = 0;
+      // Decay residual slide momentum smoothly in air.
+      const airSlideDecay = Math.exp(-3 * fixedDt);
+      this.slideVelocity.x *= airSlideDecay;
+      this.slideVelocity.y *= airSlideDecay;
+      this.slideVelocity.z *= airSlideDecay;
+
+      // Cancel upward velocity immediately if bonking head on a ceiling (e.g. tunnel).
+      if (contactAnalysis.hitCeiling && this.verticalVelocity > 0) {
+        this.verticalVelocity = 0;
+      }
+    }
+
+    // Respawn if fallen below world floor threshold.
+    if (this.currFeetPos.y < p.respawnFallY) {
+      this.respawn();
+    }
+  }
+
+  respawn(): void {
+    const safe = this.lastSafePos;
+    const bodyPos = {
+      x: safe.x,
+      y: safe.y + this.capsuleCenterOffsetY,
+      z: safe.z,
+    };
+    this.body.setTranslation(bodyPos, true);
+    this.body.setNextKinematicTranslation(bodyPos);
+    this.physics.world.propagateModifiedBodyPositionsToColliders();
+
+    this.prevFeetPos = { ...safe };
+    this.currFeetPos = { ...safe };
+    this.prevYawRad = this.currYawRad;
+    this.horizontalVelocity = { x: 0, z: 0 };
+    this.slideVelocity = { x: 0, y: 0, z: 0 };
+    this.verticalVelocity = 0;
+    this.jumpTiming = { coyoteTimer: 0, jumpBufferTimer: 0 };
+    this.grounded = false;
+    this.sliding = false;
+    this.slopeAngleDeg = 0;
+    this.groundedSafeTicks = 0;
+    this.respawnCount += 1;
+  }
+
+  getInterpolatedTransform(alpha: number): InterpolatedTransform {
+    return {
+      position: lerpVec3(this.prevFeetPos, this.currFeetPos, alpha),
+      yawRad: lerpAngleRad(this.prevYawRad, this.currYawRad, alpha),
+    };
+  }
+
+  getTelemetry(): PlayerTelemetry {
+    const vx = this.horizontalVelocity.x + this.slideVelocity.x;
+    const vz = this.horizontalVelocity.z + this.slideVelocity.z;
+    const vy = this.grounded ? 0 : this.verticalVelocity + this.slideVelocity.y;
+    return {
+      position: { ...this.currFeetPos },
+      velocity: { x: vx, y: vy, z: vz },
+      horizontalSpeed: Math.hypot(vx, vz),
+      grounded: this.grounded,
+      sliding: this.sliding,
+      slopeAngleDeg: this.slopeAngleDeg,
+      yawRad: this.currYawRad,
+      respawnCount: this.respawnCount,
+    };
+  }
+
+  dispose(): void {
+    this.physics.removeCharacterController(this.controller);
+  }
+
+  private inspectContacts(): {
+    walkableSlopeAngleDeg: number;
+    hitSteepSlope: boolean;
+    steepSlopeAngleDeg: number;
+    steepSlopeNormal: Vec3;
+    hitCeiling: boolean;
+  } {
+    const count = this.controller.numComputedCollisions();
+    const maxClimbDeg = this.config.player.maxSlopeClimbAngleDeg;
+
+    let walkableSlopeAngleDeg = 0;
+    let foundWalkable = false;
+    let hitSteepSlope = false;
+    let steepSlopeAngleDeg = 0;
+    let steepSlopeNormal: Vec3 = { x: 0, y: 1, z: 0 };
+    let hitCeiling = false;
+
+    for (let i = 0; i < count; i += 1) {
+      const collision = this.controller.computedCollision(i);
+      if (!collision) continue;
+
+      const n = collision.normal1;
+      if (n.y < -0.5) {
+        hitCeiling = true;
+        continue;
+      }
+
+      // Ignore nearly vertical walls (normal.y close to 0).
+      if (n.y < 0.05) continue;
+
+      const angleDeg = computeSlopeAngleDeg(n.y);
+      if (angleDeg <= maxClimbDeg + 0.5) {
+        if (!foundWalkable || angleDeg < walkableSlopeAngleDeg) {
+          walkableSlopeAngleDeg = angleDeg;
+          foundWalkable = true;
+        }
+      } else if (angleDeg > maxClimbDeg + 0.5 && angleDeg < 88) {
+        hitSteepSlope = true;
+        if (angleDeg > steepSlopeAngleDeg) {
+          steepSlopeAngleDeg = angleDeg;
+          steepSlopeNormal = { x: n.x, y: n.y, z: n.z };
+        }
+      }
+    }
+
+    // If standing solidly on a walkable surface, don't trigger a steep slide from brushing a ramp edge.
+    if (foundWalkable && walkableSlopeAngleDeg <= maxClimbDeg - 1) {
+      hitSteepSlope = false;
+    }
+
+    return {
+      walkableSlopeAngleDeg,
+      hitSteepSlope,
+      steepSlopeAngleDeg,
+      steepSlopeNormal,
+      hitCeiling,
+    };
+  }
+}
