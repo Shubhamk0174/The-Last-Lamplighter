@@ -8,6 +8,15 @@ const MOVE_RIGHT_KEYS = new Set(['KeyD', 'ArrowRight']);
 const RUN_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
 const JUMP_KEYS = new Set(['Space']);
 const DEBUG_TOGGLE_KEYS = new Set(['Backquote']);
+const MAP_TOGGLE_KEYS = new Set(['KeyM']);
+const TELEPORT_KEYS: Record<string, number> = {
+  Digit1: 1,
+  Digit2: 2,
+  Digit3: 3,
+  Digit4: 4,
+  Digit5: 5,
+  Digit6: 6,
+};
 
 const PREVENT_DEFAULT_KEYS = new Set([
   'ArrowUp',
@@ -196,6 +205,19 @@ export class InputManager {
     }
 
     if (this.isTypingInFormField(event.target)) {
+      return;
+    }
+
+    if (MAP_TOGGLE_KEYS.has(event.code) && !event.repeat) {
+      event.preventDefault();
+      this.events.emit('toggleMap', undefined);
+      return;
+    }
+
+    const teleportIdx = TELEPORT_KEYS[event.code];
+    if (teleportIdx !== undefined && !event.repeat) {
+      event.preventDefault();
+      this.events.emit('teleportZone', teleportIdx);
       return;
     }
 

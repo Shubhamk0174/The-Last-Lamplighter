@@ -1,5 +1,8 @@
 import { DEFAULT_GAME_CONFIG, type GameConfig } from '../config/gameConfig';
 import type { PlayerTelemetry } from '../player/PlayerController';
+import type { LampId } from '../world/islandLayout';
+
+export type WorldMode = 'island' | 'test-course';
 
 export interface DebugStatsSnapshot {
   fps: number;
@@ -8,11 +11,26 @@ export interface DebugStatsSnapshot {
   triangles: number;
   player: PlayerTelemetry;
   cameraDistance: number;
+  worldMode: WorldMode;
+  zoneName: string;
+  progressionStep: number;
+  litLamps: LampId[];
+  pathTimerSec: number;
+  pathTimerRunning: boolean;
 }
 
 export interface DebugPanelCallbacks {
   onToggleWireframe: (enabled: boolean) => void;
   onConfigChanged: () => void;
+  onToggleMap: () => void;
+  onSwitchWorld: () => void;
+  onTeleportZone: (index: number) => void;
+  onAdvanceProgression: () => void;
+  onUnlockAll: () => void;
+  onResetProgression: () => void;
+  onToggleLamp: (lampId: LampId, lit: boolean) => void;
+  onTogglePathTimer: () => void;
+  onResetPathTimer: () => void;
 }
 
 interface SliderSpec {
@@ -45,6 +63,9 @@ export class DebugPanel {
   private visible = false;
   private wireframeEnabled = false;
   private invertYCheckbox: HTMLInputElement | null = null;
+  private switchWorldBtn: HTMLButtonElement | null = null;
+  private timerToggleBtn: HTMLButtonElement | null = null;
+  private readonly lampCheckboxes = new Map<LampId, HTMLInputElement>();
   private lastUiRefreshMs = 0;
 
   constructor(container: HTMLElement, config: GameConfig, callbacks: DebugPanelCallbacks) {
@@ -87,8 +108,22 @@ export class DebugPanel {
       'pos',
       `${stats.player.position.x.toFixed(2)}, ${stats.player.position.y.toFixed(2)}, ${stats.player.position.z.toFixed(2)}`,
     );
+    this.setStat('zone', stats.zoneName);
+    this.setStat('step', `${stats.progressionStep} / 6`);
+    this.setStat('timer', `${stats.pathTimerSec.toFixed(1)} s`);
     this.setStat('camDist', `${stats.cameraDistance.toFixed(2)} m`);
     this.setStat('respawns', String(stats.player.respawnCount));
+
+    if (this.switchWorldBtn) {
+      this.switchWorldBtn.textContent =
+        stats.worldMode === 'island' ? 'Switch to Test Course' : 'Switch to Island';
+    }
+    if (this.timerToggleBtn) {
+      this.timerToggleBtn.textContent = stats.pathTimerRunning ? 'Stop Timer' : 'Start Timer';
+    }
+    for (const [lampId, checkbox] of this.lampCheckboxes) {
+      checkbox.checked = stats.litLamps.includes(lampId);
+    }
   }
 
   dispose(): void {
@@ -98,6 +133,7 @@ export class DebugPanel {
     this.disposers.length = 0;
     this.valueNodes.clear();
     this.sliderInputs.length = 0;
+    this.lampCheckboxes.clear();
     this.container.innerHTML = '';
   }
 
@@ -128,6 +164,9 @@ export class DebugPanel {
       ['sliding', 'Sliding'],
       ['slope', 'Slope Angle'],
       ['pos', 'Position (m)'],
+      ['zone', 'Zone'],
+      ['step', 'Progress Step'],
+      ['timer', 'Path Timer'],
       ['camDist', 'Camera Dist'],
       ['respawns', 'Respawns'],
     ];
@@ -174,6 +213,81 @@ export class DebugPanel {
     togglesSection.appendChild(invertRow);
 
     this.container.appendChild(togglesSection);
+
+    // Phase 2: World, Map, Teleport, Lamps & Path Timer controls.
+    const worldSection = document.createElement('div');
+    worldSection.className = 'debug-section';
+    const worldTitle = document.createElement('div');
+    worldTitle.className = 'debug-section-title';
+    worldTitle.textContent = 'World & Progression';
+    worldSection.appendChild(worldTitle);
+
+    const worldRow = document.createElement('div');
+    worldRow.className = 'debug-btn-row';
+    const mapBtn = this.createActionButton('Top-Down Map (M)', () => {
+      this.callbacks.onToggleMap();
+    });
+    this.switchWorldBtn = this.createActionButton('Switch to Test Course', () => {
+      this.callbacks.onSwitchWorld();
+    });
+    worldRow.append(mapBtn, this.switchWorldBtn);
+    worldSection.appendChild(worldRow);
+
+    const tpRow = document.createElement('div');
+    tpRow.className = 'debug-btn-row';
+    for (let i = 1; i <= 6; i += 1) {
+      const btn = this.createActionButton(String(i), () => {
+        this.callbacks.onTeleportZone(i);
+      });
+      tpRow.appendChild(btn);
+    }
+    worldSection.appendChild(tpRow);
+
+    const progRow = document.createElement('div');
+    progRow.className = 'debug-btn-row';
+    progRow.appendChild(
+      this.createActionButton('Next Step', () => {
+        this.callbacks.onAdvanceProgression();
+      }),
+    );
+    progRow.appendChild(
+      this.createActionButton('Unlock All', () => {
+        this.callbacks.onUnlockAll();
+      }),
+    );
+    progRow.appendChild(
+      this.createActionButton('Reset', () => {
+        this.callbacks.onResetProgression();
+      }),
+    );
+    worldSection.appendChild(progRow);
+
+    const lampIds: LampId[] = ['L1', 'L2', 'L3', 'L4', 'L5'];
+    for (const lampId of lampIds) {
+      const row = this.createToggle(`Lamp ${lampId}`, false, (checked) => {
+        this.callbacks.onToggleLamp(lampId, checked);
+      });
+      const input = row.querySelector('input');
+      if (input) {
+        this.lampCheckboxes.set(lampId, input);
+      }
+      worldSection.appendChild(row);
+    }
+
+    const timerRow = document.createElement('div');
+    timerRow.className = 'debug-btn-row';
+    this.timerToggleBtn = this.createActionButton('Start Timer', () => {
+      this.callbacks.onTogglePathTimer();
+    });
+    timerRow.appendChild(this.timerToggleBtn);
+    timerRow.appendChild(
+      this.createActionButton('Reset Timer', () => {
+        this.callbacks.onResetPathTimer();
+      }),
+    );
+    worldSection.appendChild(timerRow);
+
+    this.container.appendChild(worldSection);
 
     // Live tuning sliders section.
     const slidersSection = document.createElement('div');
@@ -337,6 +451,18 @@ export class DebugPanel {
     slidersSection.appendChild(resetBtn);
 
     this.container.appendChild(slidersSection);
+  }
+
+  private createActionButton(text: string, onClick: () => void): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'debug-reset-btn';
+    btn.textContent = text;
+    btn.addEventListener('click', onClick);
+    this.disposers.push(() => {
+      btn.removeEventListener('click', onClick);
+    });
+    return btn;
   }
 
   private createToggle(

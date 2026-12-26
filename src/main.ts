@@ -33,6 +33,11 @@ async function bootstrap(): Promise<void> {
   const errorMessage = getRequiredElement('error-message');
   const hudHint = getRequiredElement('hud-hint');
   const debugContainer = getRequiredElement('debug-panel');
+  const mapOverlay = getRequiredElement('map-overlay');
+  const zoneBanner = getRequiredElement('zone-banner');
+  const zoneBannerTitle = getRequiredElement('zone-banner-title');
+  const zoneBannerSubtitle = getRequiredElement('zone-banner-subtitle');
+  const respawnFade = getRequiredElement('respawn-fade');
 
   const showError = (message: string): void => {
     loadingOverlay.classList.add('hidden');
@@ -49,14 +54,22 @@ async function bootstrap(): Promise<void> {
   }
 
   try {
-    loadingStatus.textContent = 'Loading Rapier physics & building test course…';
-    const game = await Game.create({
-      canvas,
-      playOverlay,
-      playButton,
-      hudHint,
-      debugContainer,
-    });
+    loadingStatus.textContent = 'Loading Rapier physics & building Hollowmere Island…';
+    const game = await Game.create(
+      {
+        canvas,
+        playOverlay,
+        playButton,
+        hudHint,
+        debugContainer,
+        mapOverlay,
+        zoneBanner,
+        zoneBannerTitle,
+        zoneBannerSubtitle,
+        respawnFade,
+      },
+      'island',
+    );
 
     const cleanup = (): void => {
       game.dispose();

@@ -256,3 +256,92 @@ kbd {
 .debug-reset-btn:hover {
   background: rgba(255, 255, 255, 0.16);
 }
+
+.debug-btn-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.debug-btn-row .debug-reset-btn {
+  margin-top: 0;
+}
+
+.zone-banner {
+  position: fixed;
+  top: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 24px;
+  border-radius: 10px;
+  background: rgba(18, 24, 31, 0.78);
+  border: 1px solid rgba(240, 184, 101, 0.45);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms ease;
+  z-index: 15;
+}
+
+.zone-banner.visible {
+  opacity: 1;
+}
+
+.zone-banner-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+
+.zone-banner-subtitle {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.respawn-fade {
+  position: fixed;
+  inset: 0;
+  background: #0d141a;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease;
+  z-index: 25;
+}
+
+.respawn-fade.active {
+  opacity: 1;
+}
+
+.map-card {
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-panel);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
+  text-align: center;
+}
+
+.map-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+
+.map-canvas {
+  display: block;
+  max-width: min(560px, 85vw);
+  max-height: 75vh;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.map-legend {
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}

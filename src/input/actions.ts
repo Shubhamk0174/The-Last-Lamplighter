@@ -25,6 +25,8 @@ export interface InputSnapshot {
 
 export interface InputEventMap {
   toggleDebug: undefined;
+  toggleMap: undefined;
+  teleportZone: number;
   pointerLockChanged: boolean;
   userPlayRequested: undefined;
 }
