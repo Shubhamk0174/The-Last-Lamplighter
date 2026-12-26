@@ -28,7 +28,11 @@ async function bootstrap(): Promise<void> {
   const loadingOverlay = getRequiredElement('loading-overlay');
   const loadingStatus = getRequiredElement('loading-status');
   const playOverlay = getRequiredElement('play-overlay');
+  const continueButton = getRequiredElement('continue-button') as HTMLButtonElement;
   const playButton = getRequiredElement('play-button') as HTMLButtonElement;
+  const newGameConfirm = getRequiredElement('new-game-confirm');
+  const confirmNewYes = getRequiredElement('confirm-new-yes') as HTMLButtonElement;
+  const confirmNewNo = getRequiredElement('confirm-new-no') as HTMLButtonElement;
   const errorOverlay = getRequiredElement('error-overlay');
   const errorMessage = getRequiredElement('error-message');
   const hudHint = getRequiredElement('hud-hint');
@@ -49,6 +53,11 @@ async function bootstrap(): Promise<void> {
   const dlgText = getRequiredElement('dlg-text');
   const dlgChoices = getRequiredElement('dlg-choices');
   const dlgContinue = getRequiredElement('dlg-continue');
+  const memoryOverlay = getRequiredElement('memory-overlay');
+  const memoryTitle = getRequiredElement('memory-title');
+  const memoryFigure = getRequiredElement('memory-figure');
+  const memoryLine = getRequiredElement('memory-line');
+  const memoryClosing = getRequiredElement('memory-closing');
 
   const showError = (message: string): void => {
     loadingOverlay.classList.add('hidden');
@@ -70,7 +79,11 @@ async function bootstrap(): Promise<void> {
       {
         canvas,
         playOverlay,
+        continueButton,
         playButton,
+        newGameConfirm,
+        confirmNewYes,
+        confirmNewNo,
         hudHint,
         debugContainer,
         mapOverlay,
@@ -90,6 +103,13 @@ async function bootstrap(): Promise<void> {
           text: dlgText,
           choices: dlgChoices,
           continueHint: dlgContinue,
+        },
+        memory: {
+          root: memoryOverlay,
+          title: memoryTitle,
+          figure: memoryFigure,
+          line: memoryLine,
+          closing: memoryClosing,
         },
       },
       'island',

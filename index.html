@@ -21,21 +21,31 @@
       <div id="play-overlay" class="overlay hidden" role="dialog" aria-modal="true">
         <div class="panel">
           <h1>The Last Lamplighter</h1>
-          <p class="subtitle">Phase 2 · Hollowmere Island Greybox</p>
-          <button id="play-button" type="button">Click to Play</button>
+          <p class="subtitle">Hollowmere Island</p>
+          <div class="title-actions">
+            <button id="continue-button" class="primary-btn hidden" type="button">Continue</button>
+            <button id="play-button" class="primary-btn" type="button">New Game</button>
+          </div>
+          <div id="new-game-confirm" class="confirm-box hidden" role="alertdialog" aria-labelledby="confirm-msg">
+            <p id="confirm-msg">Start a new journey? Your saved progress will be replaced.</p>
+            <div class="confirm-actions">
+              <button id="confirm-new-yes" class="danger-btn" type="button">Start Fresh</button>
+              <button id="confirm-new-no" class="ghost-btn" type="button">Cancel</button>
+            </div>
+          </div>
           <a
             href="./assets.html"
             style="
               display: inline-block;
-              margin-left: 10px;
-              padding: 10px 16px;
+              margin-top: 12px;
+              padding: 8px 14px;
               border-radius: 8px;
-              background: rgba(230, 168, 74, 0.18);
-              border: 1px solid rgba(230, 168, 74, 0.5);
+              background: rgba(230, 168, 74, 0.14);
+              border: 1px solid rgba(230, 168, 74, 0.42);
               color: #f4cb80;
               text-decoration: none;
               font-weight: 600;
-              font-size: 14px;
+              font-size: 13px;
             "
             >Asset Studio →</a
           >
@@ -109,6 +119,16 @@
             </div>
           </div>
           <div class="dlg-crest" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div id="memory-overlay" class="memory-overlay hidden" role="dialog" aria-modal="true" aria-live="polite">
+        <div class="memory-card">
+          <div id="memory-title" class="memory-title">Memory</div>
+          <div id="memory-figure" class="memory-figure"></div>
+          <p id="memory-line" class="memory-line"></p>
+          <p id="memory-closing" class="memory-closing hidden"></p>
+          <div class="memory-hint">Press <kbd>E</kbd> or Click to continue</div>
         </div>
       </div>
 

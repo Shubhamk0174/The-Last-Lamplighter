@@ -638,3 +638,140 @@ kbd {
   pointer-events: none;
   z-index: 2;
 }
+
+/* ── Title Actions & In-Page New Game Confirmation ── */
+.title-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.primary-btn,
+.danger-btn,
+.ghost-btn {
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  padding: 11px 22px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 120ms ease;
+}
+
+.primary-btn {
+  color: #191d22;
+  background: var(--accent);
+}
+
+.primary-btn:hover {
+  background: var(--accent-hover);
+}
+
+.danger-btn {
+  color: #fff;
+  background: #c45445;
+}
+
+.danger-btn:hover {
+  background: #d96454;
+}
+
+.ghost-btn {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.ghost-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.confirm-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgba(48, 28, 22, 0.9);
+  border: 1px solid rgba(226, 109, 92, 0.45);
+  font-size: 0.85rem;
+  color: #f6e2dc;
+}
+
+.confirm-box p {
+  margin: 0 0 10px;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* ── Memory Sequence Overlay ── */
+.memory-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 35;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 420ms ease;
+}
+
+.memory-overlay.visible {
+  opacity: 1;
+}
+
+.memory-card {
+  max-width: 560px;
+  width: calc(100% - 40px);
+  text-align: center;
+  padding: 28px 32px;
+  color: #f4e6c7;
+}
+
+.memory-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #f2c879;
+  margin-bottom: 18px;
+}
+
+.memory-figure {
+  width: min(380px, 82vw);
+  margin: 0 auto 18px;
+  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.55));
+}
+
+.memory-figure svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.memory-line {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.18rem;
+  line-height: 1.55;
+  margin: 0 0 10px;
+  min-height: 54px;
+}
+
+.memory-closing {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: 1.05rem;
+  color: #e9d09c;
+  margin: 8px 0 0;
+}
+
+.memory-hint {
+  margin-top: 24px;
+  font-size: 0.78rem;
+  color: rgba(244, 230, 199, 0.65);
+}

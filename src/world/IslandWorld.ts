@@ -113,7 +113,9 @@ interface MothRig {
   root: THREE.Group;
   wingLeft: THREE.Object3D | null;
   wingRight: THREE.Object3D | null;
-  targetPos: THREE.Vector3;
+  objectivePos: THREE.Vector3;
+  currentPos: THREE.Vector3;
+  playerPos: THREE.Vector3;
 }
 
 interface ManagedMixer {
@@ -335,7 +337,7 @@ export class IslandWorld {
     if (this.mothRig) {
       const nextUnlit = ISLAND_LAMPS.find((l) => !state.isLampLit(l.id)) ?? ISLAND_LAMPS[4];
       if (nextUnlit) {
-        this.mothRig.targetPos.set(
+        this.mothRig.objectivePos.set(
           nextUnlit.position.x,
           nextUnlit.position.y + nextUnlit.height + 0.85,
           nextUnlit.position.z,
@@ -344,9 +346,18 @@ export class IslandWorld {
     }
   }
 
-  update(dt: number): void {
+  setWickTarget(target: { x: number; y: number; z: number }): void {
+    if (this.mothRig) {
+      this.mothRig.objectivePos.set(target.x, target.y, target.z);
+    }
+  }
+
+  update(dt: number, playerPos?: { x: number; y: number; z: number }): void {
     this.elapsedSec += dt;
     const t = this.elapsedSec;
+    if (playerPos && this.mothRig) {
+      this.mothRig.playerPos.set(playerPos.x, playerPos.y, playerPos.z);
+    }
 
     // Advance all embedded glTF AnimationMixers (windmill sails/vane, crank gears,
     // chapel mirror, well windlass/bucket, lamps, boats, hanging signs, moth flutter!).
@@ -405,14 +416,54 @@ export class IslandWorld {
     }
 
     if (this.mothRig) {
-      const ox = Math.cos(t * 0.72) * 1.45;
-      const oz = Math.sin(t * 0.72) * 1.45;
-      const oy = Math.sin(t * 2.1) * 0.24;
-      const px = this.mothRig.targetPos.x + ox;
-      const py = this.mothRig.targetPos.y + oy;
-      const pz = this.mothRig.targetPos.z + oz;
-      this.mothRig.root.position.set(px, py, pz);
-      this.mothRig.root.rotation.y = Math.atan2(-Math.sin(t * 0.72), Math.cos(t * 0.72));
+      const rig = this.mothRig;
+      // Compute direction from Mira toward active objective.
+      const toObjX = rig.objectivePos.x - rig.playerPos.x;
+      const toObjZ = rig.objectivePos.z - rig.playerPos.z;
+      const distObj = Math.hypot(toObjX, toObjZ);
+      const distMothPlayer = Math.hypot(
+        rig.currentPos.x - rig.playerPos.x,
+        rig.currentPos.z - rig.playerPos.z,
+      );
+
+      let desiredX: number;
+      let desiredY: number;
+      let desiredZ: number;
+
+      if (distObj < 6.0) {
+        // Close to destination: hover directly above objective beacon.
+        desiredX = rig.objectivePos.x + Math.cos(t * 0.9) * 1.15;
+        desiredZ = rig.objectivePos.z + Math.sin(t * 0.9) * 1.15;
+        desiredY = rig.objectivePos.y + Math.sin(t * 2.2) * 0.22;
+      } else if (distMothPlayer > 7.5) {
+        // Mira fell behind: linger patiently and bob softly in place waiting for her.
+        desiredX = rig.currentPos.x + Math.cos(t * 1.4) * 0.08;
+        desiredZ = rig.currentPos.z + Math.sin(t * 1.4) * 0.08;
+        desiredY = rig.playerPos.y + 2.15 + Math.sin(t * 2.8) * 0.26;
+      } else {
+        // Lead Mira cleanly ~4.2 m ahead toward the active objective.
+        const ux = toObjX / distObj;
+        const uz = toObjZ / distObj;
+        const leadDist = Math.min(distObj, 4.4);
+        desiredX = rig.playerPos.x + ux * leadDist + Math.cos(t * 1.2) * 0.55;
+        desiredZ = rig.playerPos.z + uz * leadDist + Math.sin(t * 1.2) * 0.55;
+        const groundAhead = sampleIslandHeight(desiredX, desiredZ);
+        desiredY = Math.max(groundAhead, rig.playerPos.y) + 2.0 + Math.sin(t * 2.3) * 0.22;
+      }
+
+      const step = Math.min(1, dt * 3.1);
+      const prevX = rig.currentPos.x;
+      const prevZ = rig.currentPos.z;
+      rig.currentPos.x += (desiredX - rig.currentPos.x) * step;
+      rig.currentPos.y += (desiredY - rig.currentPos.y) * step;
+      rig.currentPos.z += (desiredZ - rig.currentPos.z) * step;
+      rig.root.position.copy(rig.currentPos);
+
+      const moveDx = rig.currentPos.x - prevX;
+      const moveDz = rig.currentPos.z - prevZ;
+      if (Math.hypot(moveDx, moveDz) > 0.002) {
+        rig.root.rotation.y = Math.atan2(moveDx, moveDz);
+      }
     }
   }
 
@@ -2365,16 +2416,18 @@ export class IslandWorld {
       if (node.name.startsWith('WingRight')) wingRight = node;
     });
     const firstLamp = ISLAND_LAMPS[0];
-    const targetPos = firstLamp
+    const objectivePos = firstLamp
       ? new THREE.Vector3(
           firstLamp.position.x,
           firstLamp.position.y + firstLamp.height + 0.85,
           firstLamp.position.z,
         )
       : new THREE.Vector3(0, 4.0, 25);
-    moth.position.copy(targetPos);
+    const currentPos = new THREE.Vector3(0, 2.6, 51);
+    const playerPos = new THREE.Vector3(0, 0.72, 54);
+    moth.position.copy(currentPos);
     this.glbGroup.add(moth);
-    this.mothRig = { root: moth, wingLeft, wingRight, targetPos };
+    this.mothRig = { root: moth, wingLeft, wingRight, objectivePos, currentPos, playerPos };
   }
 
   /**

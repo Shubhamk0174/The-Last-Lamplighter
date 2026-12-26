@@ -1,27 +1,25 @@
 import * as THREE from 'three';
+import { AudioSystem } from '../audio/AudioSystem';
 import { ThirdPersonCamera } from '../camera/ThirdPersonCamera';
 import { cloneGameConfig, type GameConfig } from '../config/gameConfig';
 import { DebugPanel, type WorldMode } from '../debug/DebugPanel';
 import { TopDownMap } from '../debug/TopDownMap';
 import type { InputEventMap } from '../input/actions';
 import { InputManager } from '../input/InputManager';
+import { InteractionSystem } from '../interaction/InteractionSystem';
 import { PhysicsDebugRenderer } from '../physics/PhysicsDebugRenderer';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { PlayerController, type PlayerTelemetry } from '../player/PlayerController';
 import { PlayerVisual } from '../player/PlayerVisual';
-import { InteractionSystem } from '../interaction/InteractionSystem';
+import { DialogueSystem, type DialogueUiElements } from '../story/DialogueSystem';
+import { MemoryOverlay, type MemoryId } from '../story/MemoryOverlay';
 import {
-  DialogueSystem,
-  type DialogueUiElements,
-} from '../story/DialogueSystem';
-import {
-  createInitialStoryFlags,
-  deriveObjectiveText,
   selectBramDialogueId,
   selectNilaDialogueId,
   selectPipDialogueId,
   type StoryFlags,
 } from '../story/storyFlags';
+import { StoryState } from '../story/StoryState';
 import {
   DEEP_WATER_RESPAWN_Y,
   ISLAND_LAMPS,
@@ -37,11 +35,16 @@ import { createLampPoleProxy, type LampPoleProxyHandle } from '../world/proxies/
 import { TestCourse } from '../world/TestCourse';
 import { EventBus } from './EventBus';
 import { FixedStepLoop } from './FixedStepLoop';
+import { createDefaultPuzzleState, SaveSystem, type PuzzleSaveState } from './SaveSystem';
 
 export interface GameUiElements {
   canvas: HTMLCanvasElement;
   playOverlay: HTMLElement;
+  continueButton: HTMLButtonElement;
   playButton: HTMLButtonElement;
+  newGameConfirm: HTMLElement;
+  confirmNewYes: HTMLButtonElement;
+  confirmNewNo: HTMLButtonElement;
   hudHint: HTMLElement;
   debugContainer: HTMLElement;
   mapOverlay: HTMLElement;
@@ -54,6 +57,13 @@ export interface GameUiElements {
   interactPrompt: HTMLElement;
   interactLabel: HTMLElement;
   dialogue: DialogueUiElements;
+  memory: {
+    root: HTMLElement;
+    title: HTMLElement;
+    figure: HTMLElement;
+    line: HTMLElement;
+    closing: HTMLElement;
+  };
 }
 
 export interface GameDebugSnapshot {
@@ -80,6 +90,9 @@ export interface GameDebugSnapshot {
   glbsLoaded: boolean;
   dialogueOpen: boolean;
   dialogueNodeId: string | null;
+  memoryOpen: boolean;
+  hasSave: boolean;
+  chapter: 1 | 2 | 3 | 4 | 5;
   interactTarget: string | null;
   storyFlags: StoryFlags;
   objective: string;
@@ -107,10 +120,18 @@ export class Game {
   private readonly debugPanel: DebugPanel;
   private readonly topDownMap: TopDownMap;
   private readonly islandState = new IslandState();
-  private readonly storyFlags: StoryFlags = createInitialStoryFlags();
+  private readonly storyState = new StoryState();
+  private readonly saveSystem = new SaveSystem();
+  private readonly audio = new AudioSystem();
   private readonly interaction: InteractionSystem;
   private readonly dialogue: DialogueSystem;
+  private readonly memory: MemoryOverlay;
   private readonly loop: FixedStepLoop;
+  private puzzleState: PuzzleSaveState = createDefaultPuzzleState();
+  private footstepAccum = 0;
+  private lastLitCount = 0;
+  private lastBarrierCount = 1;
+  private hasStartedOnce = false;
 
   private physics: PhysicsWorld;
   private player: PlayerController;
@@ -122,7 +143,10 @@ export class Game {
   private worldMode: WorldMode = 'island';
 
   private readonly onResizeBound: () => void;
+  private readonly onContinueClickBound: () => void;
   private readonly onPlayClickBound: () => void;
+  private readonly onConfirmNewYesBound: () => void;
+  private readonly onConfirmNewNoBound: () => void;
   private readonly onCanvasClickBound: () => void;
   private readonly onContextLostBound: (event: Event) => void;
   private readonly unsubscribeEvents: (() => void)[] = [];
@@ -169,12 +193,24 @@ export class Game {
     this.playerVisual = new PlayerVisual(this.scene, this.config);
 
     this.interaction = new InteractionSystem(ui.interactPrompt, ui.interactLabel);
+    this.memory = new MemoryOverlay(
+      ui.memory.root,
+      ui.memory.title,
+      ui.memory.figure,
+      ui.memory.line,
+      ui.memory.closing,
+    );
     this.dialogue = new DialogueSystem(ui.dialogue, {
-      getFlags: () => this.storyFlags,
-      onFlagsChanged: () => {
+      getFlags: () => this.storyState.mutableFlags,
+      onFlagsChanged: (changes) => {
+        if ('has_lamp_pole' in changes || 'has_crank_handle' in changes) {
+          this.audio.play('pickup');
+        }
         this.applyStoryFlagsToWorld();
+        this.autosave();
       },
       onOpen: () => {
+        this.audio.play('dialogueOpen');
         this.input.setDialogueMode(true);
         this.interaction.setSuppressed(true);
         this.ui.hudHint.classList.add('hidden');
@@ -183,12 +219,15 @@ export class Game {
           this.input.exitPointerLock();
         }
       },
-      onClose: () => {
+      onClose: (lastNodeId) => {
         this.input.setDialogueMode(false);
         this.interaction.setSuppressed(false);
         this.ui.hudHint.classList.remove('hidden');
         this.npcManager?.setTalking(null);
         this.camera.setDialogueFocus(null);
+        if (lastNodeId === 'dlg_lamp_L1_lit_2') {
+          this.triggerMemory('mem_01_voice');
+        }
       },
     });
 
@@ -262,11 +301,20 @@ export class Game {
         this.toggleFreeCam();
       }),
       this.events.on('interact', () => {
+        if (this.memory.isOpen) {
+          this.memory.advance();
+          return;
+        }
         if (!this.dialogue.isOpen) {
           this.interaction.triggerActive();
         }
       }),
       this.events.on('dialogueAdvance', () => {
+        if (this.memory.isOpen) {
+          this.memory.advance();
+          return;
+        }
+        this.audio.play('dialogueAdvance');
         this.dialogue.advance();
       }),
       this.events.on('dialogueChoice', (idx) => {
@@ -302,20 +350,64 @@ export class Game {
     this.onResizeBound = () => {
       this.handleResize();
     };
-    this.onPlayClickBound = () => {
+    this.onContinueClickBound = () => {
+      this.audio.unlock();
+      this.audio.play('uiClick');
+      if (!this.hasStartedOnce) {
+        this.loadSavedProgress();
+        this.hasStartedOnce = true;
+      }
+      this.ui.newGameConfirm.classList.add('hidden');
       this.setPlaying(true);
       if (!this.debugPanel.isVisible && !this.topDownMap.isVisible) {
         this.input.requestPointerLock();
       }
       this.ui.canvas.focus();
     };
+    this.onPlayClickBound = () => {
+      this.audio.unlock();
+      this.audio.play('uiClick');
+      if (!this.hasStartedOnce && this.saveSystem.hasSave()) {
+        this.ui.newGameConfirm.classList.remove('hidden');
+        return;
+      }
+      if (!this.hasStartedOnce) {
+        this.hasStartedOnce = true;
+        this.autosave();
+      }
+      this.ui.newGameConfirm.classList.add('hidden');
+      this.setPlaying(true);
+      if (!this.debugPanel.isVisible && !this.topDownMap.isVisible) {
+        this.input.requestPointerLock();
+      }
+      this.ui.canvas.focus();
+    };
+    this.onConfirmNewYesBound = () => {
+      this.audio.unlock();
+      this.audio.play('uiClick');
+      this.startNewGame();
+      this.hasStartedOnce = true;
+      this.ui.newGameConfirm.classList.add('hidden');
+      this.setPlaying(true);
+      if (!this.debugPanel.isVisible && !this.topDownMap.isVisible) {
+        this.input.requestPointerLock();
+      }
+      this.ui.canvas.focus();
+    };
+    this.onConfirmNewNoBound = () => {
+      this.audio.play('uiClick');
+      this.ui.newGameConfirm.classList.add('hidden');
+    };
     this.onCanvasClickBound = () => {
+      this.audio.unlock();
       if (
         this.playing &&
         !this.input.isPointerLocked &&
         !this.debugPanel.isVisible &&
         !this.topDownMap.isVisible &&
-        !this.camera.isFreeCam
+        !this.camera.isFreeCam &&
+        !this.dialogue.isOpen &&
+        !this.memory.isOpen
       ) {
         this.input.requestPointerLock();
       }
@@ -326,7 +418,10 @@ export class Game {
     };
 
     window.addEventListener('resize', this.onResizeBound);
+    this.ui.continueButton.addEventListener('click', this.onContinueClickBound);
     this.ui.playButton.addEventListener('click', this.onPlayClickBound);
+    this.ui.confirmNewYes.addEventListener('click', this.onConfirmNewYesBound);
+    this.ui.confirmNewNo.addEventListener('click', this.onConfirmNewNoBound);
     this.ui.canvas.addEventListener('click', this.onCanvasClickBound);
     this.ui.canvas.addEventListener('webglcontextlost', this.onContextLostBound);
 
@@ -352,6 +447,7 @@ export class Game {
   }
 
   start(): void {
+    this.refreshTitleButtons();
     this.ui.playOverlay.classList.remove('hidden');
     this.ui.hudHint.classList.remove('hidden');
     this.ui.objectiveHud.classList.remove('hidden');
@@ -420,9 +516,12 @@ export class Game {
       glbsLoaded: this.islandWorld?.isGlbLoaded ?? false,
       dialogueOpen: this.dialogue.isOpen,
       dialogueNodeId: this.dialogue.currentNodeId,
+      memoryOpen: this.memory.isOpen,
+      hasSave: this.saveSystem.hasSave(),
+      chapter: this.storyState.derive().chapter,
       interactTarget: this.interaction.currentTarget?.id ?? null,
-      storyFlags: { ...this.storyFlags },
-      objective: deriveObjectiveText(this.storyFlags),
+      storyFlags: this.storyState.snapshot,
+      objective: this.storyState.derive().objective,
     };
   }
 
@@ -438,7 +537,10 @@ export class Game {
     }
 
     window.removeEventListener('resize', this.onResizeBound);
+    this.ui.continueButton.removeEventListener('click', this.onContinueClickBound);
     this.ui.playButton.removeEventListener('click', this.onPlayClickBound);
+    this.ui.confirmNewYes.removeEventListener('click', this.onConfirmNewYesBound);
+    this.ui.confirmNewNo.removeEventListener('click', this.onConfirmNewNoBound);
     this.ui.canvas.removeEventListener('click', this.onCanvasClickBound);
     this.ui.canvas.removeEventListener('webglcontextlost', this.onContextLostBound);
 
@@ -451,6 +553,8 @@ export class Game {
     this.topDownMap.dispose();
     this.debugPanel.dispose();
     this.input.dispose();
+    this.audio.dispose();
+    this.memory.close();
     this.interaction.clear();
     this.npcManager?.dispose();
     this.lampPoleProxy?.dispose();
@@ -580,14 +684,92 @@ export class Game {
     }, 260);
   }
 
+  private refreshTitleButtons(): void {
+    const hasSave = this.saveSystem.hasSave();
+    this.ui.continueButton.classList.toggle('hidden', !hasSave || this.hasStartedOnce);
+    this.ui.playButton.textContent = this.hasStartedOnce
+      ? 'Resume'
+      : hasSave
+        ? 'New Game'
+        : 'Click to Play';
+  }
+
+  private autosave(): void {
+    if (this.worldMode !== 'island') return;
+    const t = this.player.getTelemetry();
+    this.saveSystem.save({
+      flags: this.storyState.snapshot,
+      player: {
+        x: t.position.x,
+        y: t.position.y,
+        z: t.position.z,
+        yawRad: t.yawRad,
+      },
+      puzzles: this.puzzleState,
+    });
+  }
+
+  private loadSavedProgress(): boolean {
+    const saved = this.saveSystem.load();
+    if (!saved) return false;
+    this.storyState.replaceAll(saved.flags);
+    this.puzzleState = {
+      chapelMirrors: [...saved.puzzles.chapelMirrors] as [number, number, number],
+      marshCheckpointIndex: saved.puzzles.marshCheckpointIndex,
+    };
+    this.player.teleportTo(
+      { x: saved.player.x, y: saved.player.y, z: saved.player.z },
+      saved.player.yawRad,
+    );
+    this.camera.snapToTarget(saved.player);
+    this.islandState.updatePlayerZone(saved.player.x, saved.player.z);
+    this.applyStoryFlagsToWorld();
+    return true;
+  }
+
+  private startNewGame(): void {
+    this.saveSystem.clear();
+    this.storyState.reset();
+    this.puzzleState = createDefaultPuzzleState();
+    this.islandState.resetProgression();
+    this.player.teleportTo(this.config.player.spawnPosition, 0);
+    this.camera.snapToTarget(this.config.player.spawnPosition);
+    this.islandState.updatePlayerZone(
+      this.config.player.spawnPosition.x,
+      this.config.player.spawnPosition.z,
+    );
+    this.lastLitCount = 0;
+    this.lastBarrierCount = 1;
+    this.applyStoryFlagsToWorld();
+    this.autosave();
+  }
+
+  private triggerMemory(id: MemoryId): void {
+    this.audio.play('memoryStart');
+    this.input.setDialogueMode(true);
+    this.interaction.setSuppressed(true);
+    this.ui.hudHint.classList.add('hidden');
+    void this.memory.play(id).then(() => {
+      this.input.setDialogueMode(this.dialogue.isOpen);
+      this.interaction.setSuppressed(this.dialogue.isOpen);
+      if (!this.dialogue.isOpen) {
+        this.ui.hudHint.classList.remove('hidden');
+      }
+      this.autosave();
+    });
+  }
+
   private setPlaying(playing: boolean): void {
     this.playing = playing;
     this.input.setActive(playing);
     this.ui.playOverlay.classList.toggle('hidden', playing);
-    this.interaction.setSuppressed(!playing || this.camera.isFreeCam || this.dialogue.isOpen);
     if (!playing) {
+      this.refreshTitleButtons();
       this.loop.resetAccumulator();
     }
+    this.interaction.setSuppressed(
+      !playing || this.camera.isFreeCam || this.dialogue.isOpen || this.memory.isOpen,
+    );
   }
 
   private startNpcDialogue(npcId: NpcId, dialogueId: string): void {
@@ -622,9 +804,9 @@ export class Game {
       });
     };
 
-    registerNpc('bram', 'Talk to Bram', () => selectBramDialogueId(this.storyFlags));
-    registerNpc('nila', 'Talk to Nila', () => selectNilaDialogueId(this.storyFlags));
-    registerNpc('pip', 'Talk to Pip', () => selectPipDialogueId(this.storyFlags));
+    registerNpc('bram', 'Talk to Bram', () => selectBramDialogueId(this.storyState.mutableFlags));
+    registerNpc('nila', 'Talk to Nila', () => selectNilaDialogueId(this.storyState.mutableFlags));
+    registerNpc('pip', 'Talk to Pip', () => selectPipDialogueId(this.storyState.mutableFlags));
     registerNpc('elian', 'Speak with Elian', () => 'dlg_elian_lighthouse_intro');
 
     // Elian's lamp pole pickup resting against the Village Square well.
@@ -634,7 +816,8 @@ export class Game {
       position: { x: 1.35, y: 1.6, z: 25.0 },
       radius: 2.8,
       cameraFocusHeight: 0.9,
-      isAvailable: () => this.storyFlags.met_nila && !this.storyFlags.has_lamp_pole,
+      isAvailable: () =>
+        this.storyState.getFlag('met_nila') && !this.storyState.getFlag('has_lamp_pole'),
       onInteract: () => {
         this.camera.setDialogueFocus({ x: 1.35, y: 2.4, z: 25.0 });
         this.dialogue.start('dlg_pole_pickup');
@@ -650,14 +833,14 @@ export class Game {
         position: l1.position,
         radius: 3.4,
         cameraFocusHeight: 2.1,
-        isAvailable: () => !this.storyFlags.lit_L1,
+        isAvailable: () => !this.storyState.getFlag('lit_L1'),
         onInteract: () => {
           this.camera.setDialogueFocus({
             x: l1.position.x,
             y: l1.position.y + 2.3,
             z: l1.position.z,
           });
-          if (!this.storyFlags.has_lamp_pole) {
+          if (!this.storyState.getFlag('has_lamp_pole')) {
             this.dialogue.start('dlg_lamp_L1_need_pole');
           } else {
             this.dialogue.start('dlg_lamp_L1_lit');
@@ -668,24 +851,39 @@ export class Game {
   }
 
   private applyStoryFlagsToWorld(): void {
-    // Objective HUD derived strictly from typed StoryFlags.
-    this.ui.objectiveText.textContent = deriveObjectiveText(this.storyFlags);
+    const view = this.storyState.derive();
+
+    // Objective HUD derived strictly from typed StoryState.
+    this.ui.objectiveText.textContent = view.objective;
 
     // Lamp pole pickup visibility vs Mira carrying the staff.
-    this.lampPoleProxy?.setVisible(!this.storyFlags.has_lamp_pole);
-    this.playerVisual.setStaffVisible(this.storyFlags.has_lamp_pole);
+    this.lampPoleProxy?.setVisible(!view.staffVisible);
+    this.playerVisual.setStaffVisible(view.staffVisible);
 
-    // Barriers & Great Lamps derived from flags.
-    this.islandState.setBarrierOpen('village', this.storyFlags.gate_B2_open);
-    this.islandState.setLampLit('L1', this.storyFlags.lit_L1);
-    this.islandState.setLampLit('L2', this.storyFlags.lit_L2);
-    this.islandState.setLampLit('L3', this.storyFlags.lit_L3);
-    this.islandState.setLampLit('L4', this.storyFlags.lit_L4);
-    this.islandState.setLampLit('L5', this.storyFlags.lit_L5);
+    // Barriers, shortcuts & Great Lamps derived from StoryState.
+    for (const z of ISLAND_ZONES) {
+      if (z.id !== 'dock') {
+        this.islandState.setBarrierOpen(z.id, view.openBarriers.includes(z.id));
+      }
+    }
+    const allLampIds: LampId[] = ['L1', 'L2', 'L3', 'L4', 'L5'];
+    for (const id of allLampIds) {
+      this.islandState.setLampLit(id, view.litLamps.includes(id));
+    }
     this.islandWorld?.syncState(this.islandState);
+    this.islandWorld?.setWickTarget(view.wickTarget);
+
+    // Play placeholder sound cues when lamps ignite or barriers open.
+    if (view.litLamps.length > this.lastLitCount) {
+      this.audio.play('lampLit');
+    } else if (view.openBarriers.length > this.lastBarrierCount) {
+      this.audio.play('barrierOpen');
+    }
+    this.lastLitCount = view.litLamps.length;
+    this.lastBarrierCount = view.openBarriers.length;
 
     // Elian appears on Lighthouse summit once L5 is lit.
-    this.npcManager?.setVisible('elian', this.storyFlags.lit_L5);
+    this.npcManager?.setVisible('elian', view.elianVisible);
   }
 
   private handleResize(): void {
@@ -700,7 +898,7 @@ export class Game {
 
   private fixedUpdate(fixedDt: number): void {
     const tickInput =
-      this.camera.isFreeCam || this.dialogue.isOpen
+      this.camera.isFreeCam || this.dialogue.isOpen || this.memory.isOpen
         ? { moveX: 0, moveY: 0, run: false, jumpHeld: false, jumpPressed: false }
         : this.input.consumeFixedTickInput();
     this.player.fixedUpdate(fixedDt, tickInput, this.camera.yaw);
@@ -738,12 +936,36 @@ export class Game {
       this.camera.update(clampedDt, transform.position, cameraInput);
     }
 
-    this.islandWorld?.update(clampedDt);
+    this.islandWorld?.update(clampedDt, playerTelemetry.position);
     this.npcManager?.update(clampedDt, playerTelemetry.position);
     this.lampPoleProxy?.update(clampedDt);
     this.dialogue.update(clampedDt);
 
-    if (this.worldMode === 'island' && this.playing && !this.camera.isFreeCam && !this.dialogue.isOpen) {
+    // Subtle placeholder footstep clicks paced by Mira's movement speed.
+    if (
+      this.playing &&
+      !this.dialogue.isOpen &&
+      !this.memory.isOpen &&
+      !this.camera.isFreeCam &&
+      playerTelemetry.grounded &&
+      playerTelemetry.horizontalSpeed > 0.6
+    ) {
+      this.footstepAccum += clampedDt * (playerTelemetry.horizontalSpeed > 2.9 ? 3.2 : 1.9);
+      if (this.footstepAccum >= 1) {
+        this.footstepAccum = 0;
+        this.audio.play('footstep');
+      }
+    } else {
+      this.footstepAccum = 0;
+    }
+
+    if (
+      this.worldMode === 'island' &&
+      this.playing &&
+      !this.camera.isFreeCam &&
+      !this.dialogue.isOpen &&
+      !this.memory.isOpen
+    ) {
       this.interaction.update(
         playerTelemetry.position,
         playerTelemetry.yawRad,
@@ -752,9 +974,6 @@ export class Game {
       );
     } else {
       this.interaction.setSuppressed(true);
-      if (this.playing && !this.camera.isFreeCam && !this.dialogue.isOpen) {
-        this.interaction.setSuppressed(false);
-      }
     }
 
     this.physicsDebug.update(this.physics);
