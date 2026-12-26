@@ -201,6 +201,12 @@ export class Game {
       }),
       this.events.on('pointerLockChanged', (locked) => {
         if (locked) {
+          if (this.debugPanel.isVisible || this.topDownMap.isVisible) {
+            // Guard against async pointer-lock grant arriving after debug/map already opened.
+            this.keepPlayingOnUnlock = true;
+            this.input.exitPointerLock();
+            return;
+          }
           this.keepPlayingOnUnlock = false;
           return;
         }

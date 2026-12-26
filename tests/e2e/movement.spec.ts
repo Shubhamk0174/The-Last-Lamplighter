@@ -37,10 +37,17 @@ test('loads the test course, enters play, moves the character, jumps, and toggle
   await expect(playButton).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#loading-overlay')).toBeHidden();
 
-  // Wait for debug hook to be ready and initial settled state.
+  // Wait for debug hook to be ready, enter play, then switch to the Phase 1 Test Course.
   await page.waitForFunction(() => typeof window.__GAME_DEBUG__ === 'function');
   await playButton.click();
   await expect(page.locator('#play-overlay')).toBeHidden();
+
+  await page.keyboard.press('Backquote');
+  await expect(page.locator('#debug-panel')).toBeVisible();
+  await page.getByRole('button', { name: 'Switch to Test Course' }).click();
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Backquote');
+  await page.waitForTimeout(200);
 
   const before = await page.evaluate(() => window.__GAME_DEBUG__?.() as DebugSnapshot);
   expect(before.stepCount).toBeGreaterThanOrEqual(0);

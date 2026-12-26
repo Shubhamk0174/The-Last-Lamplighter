@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameConfig } from '../config/gameConfig';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
@@ -71,6 +72,7 @@ export class IslandWorld {
     this.buildLamps(physics);
     this.buildFogBarriers(physics);
     this.buildShortcutGates(physics);
+    this.batchStaticStructures();
   }
 
   isUnsafeCollider(collider: RAPIER.Collider): boolean {
@@ -381,17 +383,20 @@ export class IslandWorld {
         case 'orchard-shed': {
           const bodyH = s.size.y * 0.56;
           const roofH = s.size.y * 0.44;
-          this.addBoxMesh(s.size.x, bodyH, s.size.z, creamMat, root, 0, bodyH * 0.5, 0);
-          const roofGeom = new THREE.ConeGeometry(
-            Math.max(s.size.x, s.size.z) * 0.76,
-            roofH,
-            4,
+          const skirt = 1.4;
+          this.addBoxMesh(
+            s.size.x,
+            bodyH + skirt,
+            s.size.z,
+            creamMat,
+            root,
+            0,
+            (bodyH - skirt) * 0.5,
+            0,
           );
+          const roofGeom = new THREE.ConeGeometry(Math.max(s.size.x, s.size.z) * 0.76, roofH, 4);
           this.geometries.push(roofGeom);
-          const roof = new THREE.Mesh(
-            roofGeom,
-            s.kind === 'bakery' ? roofClayMat : roofSlateMat,
-          );
+          const roof = new THREE.Mesh(roofGeom, s.kind === 'bakery' ? roofClayMat : roofSlateMat);
           roof.position.y = bodyH + roofH * 0.5;
           roof.rotation.y = Math.PI * 0.25;
           roof.castShadow = true;
@@ -415,10 +420,11 @@ export class IslandWorld {
         }
 
         case 'windmill': {
-          const towerGeom = new THREE.CylinderGeometry(2.0, 2.85, 8.2, 10);
+          const skirt = 1.6;
+          const towerGeom = new THREE.CylinderGeometry(2.0, 3.0, 8.2 + skirt, 10);
           this.geometries.push(towerGeom);
           const tower = new THREE.Mesh(towerGeom, baseMat);
-          tower.position.y = 4.1;
+          tower.position.y = (8.2 - skirt) * 0.5;
           tower.castShadow = true;
           tower.receiveShadow = true;
           root.add(tower);
@@ -563,7 +569,7 @@ export class IslandWorld {
   }
 
   private addStructureCollider(physics: PhysicsWorld, s: StructureDef): void {
-    let collider: RAPIER.Collider | null = null;
+    let collider: RAPIER.Collider;
     if (s.kind === 'chapel-ruins') {
       // Hollow walkable shell so player can enter the ruined chapel nave cleanly.
       const base = { x: s.position.x, y: s.position.y, z: s.position.z };
@@ -845,7 +851,16 @@ export class IslandWorld {
       this.group.add(root);
 
       this.addBoxMesh(0.85, 0.7, 0.85, stoneMat, root, 0, 0.35, 0);
-      this.addBoxMesh(0.22, def.height - 1.2, 0.22, postMat, root, 0, 0.7 + (def.height - 1.2) * 0.5, 0);
+      this.addBoxMesh(
+        0.22,
+        def.height - 1.2,
+        0.22,
+        postMat,
+        root,
+        0,
+        0.7 + (def.height - 1.2) * 0.5,
+        0,
+      );
 
       const bulbGeom = new THREE.OctahedronGeometry(0.45, 0);
       this.geometries.push(bulbGeom);
@@ -953,5 +968,99 @@ export class IslandWorld {
 
       this.shortcutVisuals.set(g.id, { mesh: door, collider });
     }
+  }
+
+  /**
+   * Merges static, non-animated, non-instanced greybox meshes into a single
+   * vertex-colored BufferGeometry to keep total draw calls well under budget.
+   */
+  private batchStaticStructures(): void {
+    this.group.updateMatrixWorld(true);
+    const dynamicObjects = new Set<THREE.Object3D>();
+    if (this.windmillSails) dynamicObjects.add(this.windmillSails);
+    if (this.lighthouseBeam) dynamicObjects.add(this.lighthouseBeam);
+    for (const v of this.barrierVisuals.values()) dynamicObjects.add(v.mesh);
+    for (const v of this.shortcutVisuals.values()) dynamicObjects.add(v.mesh);
+    for (const v of this.lampVisuals.values()) dynamicObjects.add(v.halo);
+
+    const isDynamicDescendant = (obj: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur && cur !== this.group) {
+        if (dynamicObjects.has(cur)) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+
+    const candidates: { mesh: THREE.Object3D; geom: THREE.BufferGeometry; color: THREE.Color }[] =
+      [];
+    this.group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (obj instanceof THREE.InstancedMesh) return;
+      if (obj.name === 'IslandTerrain' || obj.name === 'IslandOceanWater') return;
+      if (isDynamicDescendant(obj)) return;
+      const mat: unknown = obj.material;
+      if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+      if (mat.transparent) return;
+      // Keep lamp bulbs unmerged because their emissive color toggles at runtime.
+      if (obj.geometry instanceof THREE.OctahedronGeometry) return;
+      // Keep lighthouse lantern room unmerged (emissive glow).
+      if (mat.emissive.getHex() !== 0) return;
+      const geom = obj.geometry as THREE.BufferGeometry;
+      candidates.push({ mesh: obj, geom, color: mat.color.clone() });
+    });
+
+    if (candidates.length === 0) return;
+
+    const parts: THREE.BufferGeometry[] = [];
+    const groupInvMatrix = this.group.matrixWorld.clone().invert();
+    const relMatrix = new THREE.Matrix4();
+
+    for (const { mesh, geom, color } of candidates) {
+      const cloned = geom.index ? geom.toNonIndexed() : geom.clone();
+      relMatrix.multiplyMatrices(groupInvMatrix, mesh.matrixWorld);
+      cloned.applyMatrix4(relMatrix);
+
+      // Ensure matching attributes across all merged geometries (position, normal, color).
+      cloned.computeVertexNormals();
+      cloned.deleteAttribute('uv');
+
+      const posAttr = cloned.getAttribute('position');
+      const vertColors = new Float32Array(posAttr.count * 3);
+      for (let i = 0; i < posAttr.count; i += 1) {
+        vertColors[i * 3] = color.r;
+        vertColors[i * 3 + 1] = color.g;
+        vertColors[i * 3 + 2] = color.b;
+      }
+      cloned.setAttribute('color', new THREE.BufferAttribute(vertColors, 3));
+      parts.push(cloned);
+
+      mesh.parent?.remove(mesh);
+    }
+
+    const merged = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    this.geometries.push(merged);
+
+    const batchedMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.86,
+      metalness: 0.04,
+      flatShading: true,
+    });
+    this.materials.push(batchedMat);
+
+    const batchedMesh = new THREE.Mesh(merged, batchedMat);
+    batchedMesh.castShadow = true;
+    batchedMesh.receiveShadow = true;
+    batchedMesh.name = 'IslandStructuresBatched';
+    this.group.add(batchedMesh);
+
+    // Disable shadow casting on small translucent/additive parts and distant reed tufts.
+    this.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.name === 'IslandOceanWater') {
+        obj.castShadow = false;
+      }
+    });
   }
 }

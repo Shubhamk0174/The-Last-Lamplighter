@@ -190,11 +190,12 @@ export const ISLAND_PATHS: IslandPathDef[] = [
     gradeTerrain: true,
     waypoints: [
       { x: -33.0, z: 2.0, y: 3.0 },
-      { x: -26.0, z: 6.5, y: 2.0 },
-      { x: -16.0, z: 9.5, y: 1.75 },
-      { x: -6.0, z: 11.5, y: 1.65 },
-      { x: 4.0, z: 11.0, y: 1.6 },
-      { x: 14.0, z: 10.5, y: 1.15 },
+      { x: -38.5, z: 11.5, y: 1.9 },
+      { x: -30.0, z: 17.5, y: 1.75 },
+      { x: -18.5, z: 14.5, y: 1.7 },
+      { x: -7.5, z: 12.2, y: 1.65 },
+      { x: 4.0, z: 12.5, y: 1.6 },
+      { x: 14.0, z: 11.0, y: 1.15 },
       { x: 19.5, z: 9.5, y: 0.65 },
     ],
   },
@@ -206,9 +207,9 @@ export const ISLAND_PATHS: IslandPathDef[] = [
     gradeTerrain: true,
     waypoints: [
       { x: 35.5, z: -9.5, y: 0.65 },
-      { x: 35.0, z: -15.0, y: 1.6 },
-      { x: 32.5, z: -20.5, y: 3.1 },
-      { x: 28.0, z: -24.5, y: 4.4 },
+      { x: 41.0, z: -13.5, y: 1.5 },
+      { x: 42.0, z: -21.0, y: 2.8 },
+      { x: 37.0, z: -26.5, y: 4.0 },
       { x: 28.0, z: -29.0, y: 4.8 },
     ],
   },
@@ -237,12 +238,13 @@ export const ISLAND_PATHS: IslandPathDef[] = [
     width: 2.6,
     gradeTerrain: true,
     waypoints: [
-      { x: -5.0, z: -35.0, y: 6.4 },
-      { x: -7.5, z: -26.0, y: 4.0 },
-      { x: -8.0, z: -15.0, y: 2.5 },
-      { x: -7.0, z: -4.0, y: 1.8 },
-      { x: -5.5, z: 7.0, y: 1.65 },
-      { x: -2.0, z: 17.5, y: 1.6 },
+      { x: -5.0, z: -43.0, y: 12.0 },
+      { x: -15.0, z: -39.5, y: 9.0 },
+      { x: -20.5, z: -29.5, y: 6.2 },
+      { x: -16.5, z: -18.0, y: 4.0 },
+      { x: -14.0, z: -6.0, y: 2.4 },
+      { x: -11.5, z: 6.5, y: 1.75 },
+      { x: -6.5, z: 17.5, y: 1.65 },
       { x: 0.0, z: 25.0, y: 1.6 },
     ],
   },
@@ -359,14 +361,14 @@ export const ISLAND_ZONES: ZoneDef[] = [
     subtitle: 'Chapter 4 · Great Lamp L4',
     center: { x: 28, z: -30 },
     triggerRadius: 15,
-    safePoint: { x: 28, y: 4.88, z: -22.5 },
+    safePoint: { x: 28, y: 4.88, z: -21.8 },
     lampId: 'L4',
     barrier: {
       id: 'B5',
       zoneId: 'chapel',
       label: 'Chapel Fog Barrier',
-      position: { x: 34.8, y: 3.2, z: -13.5 },
-      yawRad: 0.15,
+      position: { x: 38.2, y: 2.6, z: -11.5 },
+      yawRad: -0.92,
       width: 5.5,
       height: 4.0,
       depth: 0.6,
@@ -380,7 +382,7 @@ export const ISLAND_ZONES: ZoneDef[] = [
     subtitle: 'Chapter 5 · Great Lamp L5',
     center: { x: -5, z: -45 },
     triggerRadius: 13,
-    safePoint: { x: -4.5, y: 12.08, z: -41.5 },
+    safePoint: { x: -4.8, y: 12.08, z: -40.8 },
     lampId: 'L5',
     barrier: {
       id: 'B6',
@@ -449,7 +451,7 @@ export const ISLAND_LAMPS: LampDef[] = [
     zoneId: 'chapel',
     assetId: 'LAMP_L4_CHAPEL',
     label: 'Chapel Gothic Lamp (L4)',
-    position: { x: 28.0, y: 4.8, z: -20.8 },
+    position: { x: 31.2, y: 4.8, z: -21.2 },
     height: 4.0,
   },
   {
@@ -457,7 +459,7 @@ export const ISLAND_LAMPS: LampDef[] = [
     zoneId: 'lighthouse',
     assetId: 'LAMP_L5_LIGHTHOUSE',
     label: 'Lighthouse Fresnel Lamp (L5)',
-    position: { x: -5.0, y: 12.0, z: -39.2 },
+    position: { x: -9.4, y: 12.0, z: -40.8 },
     height: 4.0,
   },
 ];
@@ -515,8 +517,7 @@ function plateauHeight(
 export function sampleIslandHeight(x: number, z: number): number {
   // Slightly organic coastline around ~56-60 m radius.
   const angle = Math.atan2(z, x);
-  const coastRadius =
-    55.5 + 3.2 * Math.sin(angle * 3 + 0.6) + 2.2 * Math.cos(angle * 5 - 0.8);
+  const coastRadius = 55.5 + 3.2 * Math.sin(angle * 3 + 0.6) + 2.2 * Math.cos(angle * 5 - 0.8);
   const distCenter = Math.hypot(x, z);
 
   // Island base silhouette dropping cleanly below ocean level outside the coast.
@@ -536,7 +537,6 @@ export function sampleIslandHeight(x: number, z: number): number {
 
   // Windmill rise (+4.6 m)
   const millRise = plateauHeight(x, z, -38.5, -3.5, 5.5, 12.5);
-  h = Math.max(h, 4.6 * millRise + h * (1 - millRise) * 0.15);
   if (millRise > 0.001) {
     h = h * (1 - millRise) + 4.6 * millRise;
   }
