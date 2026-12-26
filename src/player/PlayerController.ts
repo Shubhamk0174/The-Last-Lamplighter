@@ -211,7 +211,11 @@ export class PlayerController {
         y: this.slideVelocity.y + downhill.y * p.slopeSlideAcceleration * fixedDt,
         z: this.slideVelocity.z + downhill.z * p.slopeSlideAcceleration * fixedDt,
       };
-      const slideSpeed = Math.hypot(this.slideVelocity.x, this.slideVelocity.y, this.slideVelocity.z);
+      const slideSpeed = Math.hypot(
+        this.slideVelocity.x,
+        this.slideVelocity.y,
+        this.slideVelocity.z,
+      );
       if (slideSpeed > p.slopeSlideMaxSpeed) {
         const scale = p.slopeSlideMaxSpeed / slideSpeed;
         this.slideVelocity.x *= scale;

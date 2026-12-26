@@ -1,6 +1,7 @@
 # Architecture — Phase 1
 
 ## Folder Layout
+
 ```text
 src/
 ├── config/gameConfig.ts        # Single typed source of all tuning numbers
@@ -29,24 +30,29 @@ src/
 ```
 
 ## Simulation & Rendering Loop
+
 - **Fixed 60 Hz physics step** (`FixedStepLoop`) with accumulator and clamped frame delta (`maxFrameDeltaSec = 0.1 s`, `maxSubStepsPerFrame = 6`) so tab switches cannot trigger a spiral of death.
 - **Frame-rate-independent rendering** interpolates `prevFeetPos`/`currFeetPos` and `prevYawRad`/`currYawRad` using `alpha = accumulator / fixedDt` for smooth motion on 120/144 Hz screens.
 - Camera follow, zoom, and collision easing use exponential damping (`1 - Math.exp(-rate * dt)`).
 
 ## Physics & Movement Separation
+
 - `PlayerController` owns only the Rapier kinematic capsule body (`radius = 0.25 m`, `totalHeight = 1.35 m`) and `KinematicCharacterController`.
 - `PlayerVisual` is a pure Three.js `Group` driven solely by interpolated `{ position, yawRad }` transforms so a GLB model can drop in later without touching physics code.
 - Pure movement/jump equations live in `movementMath.ts` with zero DOM or WASM dependencies for fast unit testing.
 - Steep slope sliding (> 45°) augments Rapier's `minSlopeSlideAngle` with an explicit downhill tangent acceleration to prevent snagging on steep ramps like the 60° wedge.
 
 ## Camera Collision Avoidance
+
 - Each frame casts a `0.20 m` sphere (`world.castShape`) from the player pivot along the camera boom vector up to the damped zoom distance, excluding the player collider and sensors.
 - On obstruction, distance pulls in rapidly and hard-caps below `hit.distance - padding` so the camera never clips geometry even for a single frame.
 - When cleared, distance eases out smoothly (`collisionEaseOutDamping = 6`).
 
 ## Resource Disposal
+
 - `Game.dispose()` stops `requestAnimationFrame`, removes all DOM/window listeners, clears the `EventBus`, disposes Three.js geometries, materials, textures, and lights, removes the character controller, frees the Rapier WASM `World`, and calls `renderer.dispose()`.
 - Uses `THREE.PCFShadowMap` (r186+ replacement for deprecated `PCFSoftShadowMap`).
 
 ## Read-Only Telemetry Hook
+
 - `window.__GAME_DEBUG__()` exposes a read-only snapshot (position, velocity, grounded, sliding, slope, camera distance, draw calls, triangles, step count) for automated Playwright checks and is deleted on `dispose()`.

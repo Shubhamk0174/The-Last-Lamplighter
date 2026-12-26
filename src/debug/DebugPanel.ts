@@ -36,8 +36,11 @@ export class DebugPanel {
   private readonly callbacks: DebugPanelCallbacks;
 
   private readonly valueNodes = new Map<string, HTMLElement>();
-  private readonly sliderInputs: { input: HTMLInputElement; readout: HTMLElement; spec: SliderSpec }[] =
-    [];
+  private readonly sliderInputs: {
+    input: HTMLInputElement;
+    readout: HTMLElement;
+    spec: SliderSpec;
+  }[] = [];
   private readonly disposers: (() => void)[] = [];
   private visible = false;
   private wireframeEnabled = false;
@@ -159,10 +162,14 @@ export class DebugPanel {
       }),
     );
 
-    const invertRow = this.createToggle('Invert Camera Y', this.config.camera.invertY, (checked) => {
-      this.config.camera.invertY = checked;
-      this.callbacks.onConfigChanged();
-    });
+    const invertRow = this.createToggle(
+      'Invert Camera Y',
+      this.config.camera.invertY,
+      (checked) => {
+        this.config.camera.invertY = checked;
+        this.callbacks.onConfigChanged();
+      },
+    );
     this.invertYCheckbox = invertRow.querySelector('input');
     togglesSection.appendChild(invertRow);
 
@@ -372,9 +379,10 @@ export class DebugPanel {
 
     const val = spec.get();
     const readout = document.createElement('span');
-    readout.textContent = spec.unit && !spec.format(val).endsWith(spec.unit)
-      ? `${spec.format(val)} ${spec.unit}`
-      : spec.format(val);
+    readout.textContent =
+      spec.unit && !spec.format(val).endsWith(spec.unit)
+        ? `${spec.format(val)} ${spec.unit}`
+        : spec.format(val);
 
     labelRow.appendChild(nameSpan);
     labelRow.appendChild(readout);

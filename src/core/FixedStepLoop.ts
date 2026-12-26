@@ -102,8 +102,7 @@ export class FixedStepLoop {
 
   private readonly tick = (timestampMs: number): void => {
     if (!this.running) return;
-    const rawDt =
-      this.lastTimestampMs === null ? 0 : (timestampMs - this.lastTimestampMs) / 1000;
+    const rawDt = this.lastTimestampMs === null ? 0 : (timestampMs - this.lastTimestampMs) / 1000;
     this.lastTimestampMs = timestampMs;
 
     this.advanceFrame(rawDt);

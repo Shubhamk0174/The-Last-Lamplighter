@@ -1,6 +1,7 @@
 # Known Issues & Hand-Test Notes
 
 ## Known Issues / Limitations
+
 - **Pointer lock in sandboxed / headless environments:** Headless Chromium may reject or ignore `requestPointerLock()` unless triggered by a real user gesture in a normal desktop window. Keyboard movement, jumping, and debug panel work regardless; mouse orbit requires manual testing in a regular desktop browser.
 - **Large compat WASM bundle size:** `@dimforge/rapier3d-compat@0.21.0` inlines its WebAssembly binary as base64, producing a single ~4.9 MB minified JS chunk (~1.8 MB gzip). Acceptable for Phase 1; later phases can switch to dynamic import or split vendor chunks (or `@dimforge/rapier3d` with Vite WASM plugin) to speed initial paint.
 - **TypeScript 6.0.3 pin:** `typescript@7.1.2` is currently latest on npm, but `typescript-eslint@8.77.0` requires `typescript >=4.8.4 <6.1.0`. Revisit once `typescript-eslint` adds native TS 7 support.
@@ -8,6 +9,7 @@
 - **No mid-air animation or lantern sway yet:** Deferred to later phases when Mira's GLB model is added.
 
 ## Manual Verification Checklist
+
 1. Walk/run (`WASD`, Arrows, `Shift`) in all directions including diagonals; verify speed matches `2.2` / `4.5 m/s` in the debug panel and diagonals are not faster.
 2. Orbit camera with mouse, zoom with scroll wheel (`2.5–6.0 m`), press `Esc` to verify pointer lock releases cleanly and click to resume.
 3. Walk up & down the `20°`, `35°`, and `45°` ramps — verify no bounce/jitter going downhill.

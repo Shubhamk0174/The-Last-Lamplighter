@@ -62,11 +62,7 @@ export class PhysicsWorld {
       spec.position.z,
     );
     if (spec.rotationEuler) {
-      const q = eulerXYZToQuat(
-        spec.rotationEuler.x,
-        spec.rotationEuler.y,
-        spec.rotationEuler.z,
-      );
+      const q = eulerXYZToQuat(spec.rotationEuler.x, spec.rotationEuler.y, spec.rotationEuler.z);
       bodyDesc.setRotation(q);
     }
     const body = this.world.createRigidBody(bodyDesc);

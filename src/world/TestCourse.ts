@@ -171,7 +171,14 @@ export class TestCourse {
           name: `RampLanding${rc.deg}`,
         });
       }
-      this.addSign(`RAMP ${rc.deg}°`, rc.note, rc.x - rc.width * 0.5 + 0.1, rampStartZ + 0.65, 0, darkPostMat);
+      this.addSign(
+        `RAMP ${rc.deg}°`,
+        rc.note,
+        rc.x - rc.width * 0.5 + 0.1,
+        rampStartZ + 0.65,
+        0,
+        darkPostMat,
+      );
     }
 
     // -------------------------------------------------------------------------
@@ -336,7 +343,14 @@ export class TestCourse {
       material: wallMat,
       name: 'TunnelRoof',
     });
-    this.addSign('TUNNEL', 'H=1.85m W=3.0m', tunX + tunLen * 0.5 + 0.8, tunZ, Math.PI * 0.5, darkPostMat);
+    this.addSign(
+      'TUNNEL',
+      'H=1.85m W=3.0m',
+      tunX + tunLen * 0.5 + 0.8,
+      tunZ,
+      Math.PI * 0.5,
+      darkPostMat,
+    );
 
     // -------------------------------------------------------------------------
     // 8. Tight Corners (zigzag corridor for camera clipping & wall sliding)
@@ -486,17 +500,29 @@ export class TestCourse {
     // 6 unique vertices of the triangular prism.
     const vertices = new Float32Array([
       // 0: bottom front left
-      xL, 0, z0,
+      xL,
+      0,
+      z0,
       // 1: bottom front right
-      xR, 0, z0,
+      xR,
+      0,
+      z0,
       // 2: bottom back right
-      xR, 0, z1,
+      xR,
+      0,
+      z1,
       // 3: bottom back left
-      xL, 0, z1,
+      xL,
+      0,
+      z1,
       // 4: top back right
-      xR, rise, z1,
+      xR,
+      rise,
+      z1,
       // 5: top back left
-      xL, rise, z1,
+      xL,
+      rise,
+      z1,
     ]);
 
     // Counter-clockwise outward triangles.
@@ -594,14 +620,7 @@ export class TestCourse {
     this.materials.push(faceMat);
 
     // Double-sided readable signage.
-    const board = new THREE.Mesh(boardGeom, [
-      postMat,
-      postMat,
-      postMat,
-      postMat,
-      faceMat,
-      faceMat,
-    ]);
+    const board = new THREE.Mesh(boardGeom, [postMat, postMat, postMat, postMat, faceMat, faceMat]);
     board.position.set(0, 0.78, 0);
     board.castShadow = true;
     signGroup.add(board);

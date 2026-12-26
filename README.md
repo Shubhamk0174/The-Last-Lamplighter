@@ -13,28 +13,28 @@ Open the local URL printed by Vite in a desktop browser with WebGL2 support.
 
 ## Scripts
 
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Start Vite dev server |
-| `npm run build` | Production build to `dist/` |
-| `npm run preview` | Preview built `dist/` bundle |
-| `npm run typecheck` | Strict TypeScript check (`tsc --noEmit`) |
-| `npm run lint` | ESLint (strict type-checked + Prettier compat) |
-| `npm run format` | Format with Prettier |
-| `npm test` | Run Vitest unit tests |
-| `npm run test:e2e` | Run Playwright E2E test against production preview |
+| Command             | Purpose                                            |
+| ------------------- | -------------------------------------------------- |
+| `npm run dev`       | Start Vite dev server                              |
+| `npm run build`     | Production build to `dist/`                        |
+| `npm run preview`   | Preview built `dist/` bundle                       |
+| `npm run typecheck` | Strict TypeScript check (`tsc --noEmit`)           |
+| `npm run lint`      | ESLint (strict type-checked + Prettier compat)     |
+| `npm run format`    | Format with Prettier                               |
+| `npm test`          | Run Vitest unit tests                              |
+| `npm run test:e2e`  | Run Playwright E2E test against production preview |
 
 ## Controls
 
-| Input | Action |
-| --- | --- |
-| `W` `A` `S` `D` / Arrow keys | Move relative to camera |
-| `Shift` | Run (4.5 m/s; walk is 2.2 m/s) |
-| `Space` | Jump (~0.8 m, 120 ms coyote time & jump buffer) |
-| Mouse | Orbit camera (pointer lock) |
-| Scroll wheel | Zoom camera (2.5 m – 6.0 m) |
-| `` ` `` (backquote) | Toggle debug panel & live tuning sliders |
-| `Esc` | Release pointer lock / pause overlay |
+| Input                        | Action                                          |
+| ---------------------------- | ----------------------------------------------- |
+| `W` `A` `S` `D` / Arrow keys | Move relative to camera                         |
+| `Shift`                      | Run (4.5 m/s; walk is 2.2 m/s)                  |
+| `Space`                      | Jump (~0.8 m, 120 ms coyote time & jump buffer) |
+| Mouse                        | Orbit camera (pointer lock)                     |
+| Scroll wheel                 | Zoom camera (2.5 m – 6.0 m)                     |
+| `` ` `` (backquote)          | Toggle debug panel & live tuning sliders        |
+| `Esc`                        | Release pointer lock / pause overlay            |
 
 ## Docs
 
