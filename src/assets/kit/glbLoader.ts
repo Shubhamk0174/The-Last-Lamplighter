@@ -75,6 +75,7 @@ function wrapGltfAsset(
   const geometriesToDispose: THREE.BufferGeometry[] = [];
   const materialsToDispose: THREE.Material[] = [];
   const geomUuids = new Set<string>();
+  const emissiveMaterials: { mat: THREE.MeshStandardMaterial; baseIntensity: number }[] = [];
   const matUuids = new Set<string>();
   let maxResolution = 0;
   let estimatedBytes = 0;
@@ -119,6 +120,9 @@ function wrapGltfAsset(
         materialsToDispose.push(mat);
       }
       if (mat instanceof THREE.MeshStandardMaterial) {
+        if (mat.emissiveMap || mat.emissive.getHex() !== 0) {
+          emissiveMaterials.push({ mat, baseIntensity: mat.emissiveIntensity || 1.2 });
+        }
         inspectTexture(mat.map);
         inspectTexture(mat.normalMap);
         inspectTexture(mat.roughnessMap);
@@ -152,7 +156,7 @@ function wrapGltfAsset(
 
   const stats = computeAssetStats(root);
 
-  return {
+  const handle: GlbAssetHandle = {
     id,
     name,
     group: root,
@@ -180,4 +184,12 @@ function wrapGltfAsset(
       for (const mat of materialsToDispose) mat.dispose();
     },
   };
+  if (emissiveMaterials.length > 0) {
+    handle.setLit = (lit: boolean): void => {
+      for (const entry of emissiveMaterials) {
+        entry.mat.emissiveIntensity = lit ? entry.baseIntensity : 0.0;
+      }
+    };
+  }
+  return handle;
 }
