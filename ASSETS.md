@@ -10,7 +10,7 @@ Hollowmere Island loads **33 Blender-authored GLBs** via `IslandGlbLibrary` (`sr
 | Leather Satchel (hip-mounted) | `src/assets/batch1/leatherSatchel.ts`    | Mounted inside `miraCharacter.ts` on Mira's left hip                                                |
 | Moth Stone (fallback/studio)  | `src/assets/batch1/mothStone.ts`         | Studio preview helper (`PROP_MOTH_STONE.glb` is used on the island)                                 |
 | Island terrain & water        | `src/world/IslandWorld.ts`               | Single-draw-call `96×96` vertex-colored heightfield + Rapier trimesh + animated ocean plane         |
-| Natural boundary walls        | `src/world/IslandWorld.ts`               | Single-draw-call stone bluffs, retaining walls, and hedges anchored to `B2`–`B6` and `S1`–`S2`      |
+| Natural boundary assets       | `src/world/boundaryAssets.ts`            | Multi-type sealed boundaries: harbor wooden fences, dry-stone orchard walls, hedgerows, marsh double-rail fences + reeds, cliff rock ridges |
 | Marsh boardwalk & stones      | `src/world/IslandWorld.ts`               | Timber lake bridge, octagonal hub deck, catenary ropes, mossy stepping stones                       |
 | Procedural fallbacks          | `src/world/assets/*.ts`                  | Instant greybox silhouettes shown only until GLBs finish loading                                    |
 | Top-down island map backdrop  | `src/debug/TopDownMap.ts`                | Cached 2D canvas elevation map                                                                      |

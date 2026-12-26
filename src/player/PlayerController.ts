@@ -89,7 +89,7 @@ export class PlayerController {
     this.controller = physics.createCharacterController(config.physics.characterOffset);
     this.controller.setUp({ x: 0, y: 1, z: 0 });
     this.controller.setSlideEnabled(true);
-    this.controller.setNormalNudgeFactor(0.01);
+    this.controller.setNormalNudgeFactor(0.001);
     this.syncControllerSettings();
 
     const spawn = { ...config.player.spawnPosition };
@@ -205,17 +205,27 @@ export class PlayerController {
     }
 
     // Vertical integration with stronger gravity when falling.
-    const verticalStep = integrateVerticalMotion({
-      velocityY: this.verticalVelocity,
-      gravity: phys.gravity,
-      fallGravityMultiplier: phys.fallGravityMultiplier,
-      dt: fixedDt,
-    });
-    this.verticalVelocity = verticalStep.nextVelocityY;
+    // When grounded and completely idle, avoid slamming downward into flat box colliders every tick
+    // (which causes micro vertical ping-pong between characterOffset and normalNudgeFactor).
+    const idleOnFlatGround = this.grounded && !this.sliding && !hasMoveInput && !jumpedThisTick && this.slopeAngleDeg < 2;
+    let deltaY: number;
+    if (idleOnFlatGround) {
+      this.verticalVelocity = -0.05;
+      deltaY = -0.05 * fixedDt;
+    } else {
+      const verticalStep = integrateVerticalMotion({
+        velocityY: this.verticalVelocity,
+        gravity: phys.gravity,
+        fallGravityMultiplier: phys.fallGravityMultiplier,
+        dt: fixedDt,
+      });
+      this.verticalVelocity = verticalStep.nextVelocityY;
+      deltaY = verticalStep.deltaY;
+    }
 
     const desiredDelta: Vec3 = {
       x: (this.horizontalVelocity.x + this.slideVelocity.x) * fixedDt,
-      y: verticalStep.deltaY + this.slideVelocity.y * fixedDt,
+      y: deltaY + this.slideVelocity.y * fixedDt,
       z: (this.horizontalVelocity.z + this.slideVelocity.z) * fixedDt,
     };
 

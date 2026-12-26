@@ -1,19 +1,17 @@
 # Known Issues & Hand-Test Notes
 
-## Baseline Metrics (Step 0, 1280×720, Headless Chromium SwiftShader — NOT a real GPU)
+## Latest Measurements (after vibration fix & multi-type boundary assets, 1280×720 SwiftShader — NOT a real GPU)
 
-Measured with 33 island GLBs loaded, Mira procedural proxy active, and continuous natural boundary walls enabled (zero console errors):
+Mira idle Y spread on Dock verified across 15 consecutive animation frames: **`0.000000 m`** (`0.72096` steady, `camY` spread `0.00003 m`).
 
-| Zone (view) | FPS (SwiftShader) | Draw Calls | Triangles | Budget Target |
-| --- | ---: | ---: | ---: | --- |
-| **Dock (busiest)** | **16–18 fps** | **292–298** | **464,156–464,502** | `60 fps`, `< 200` DC, `< 300k` tris |
-| Village Square | 20 fps | 230 | 455,224 | — |
-| Orchard & Windmill | 13 fps | 176 | 436,942 | — |
-| Hollowmere Marsh | 10 fps | 191 | 433,850 | — |
-| Chapel Ruins | 8 fps | 147 | 425,188 | — |
-| Lighthouse Hill | 7 fps | 143 | 414,230 | — |
+| Zone (view) | Draw Calls | Triangles | Budget Target |
+| --- | ---: | ---: | --- |
+| Village Square | 234 | 576,904 | `< 200` DC, `< 300k` tris |
+| Orchard & Windmill | 180 | 554,098 | — |
+| Hollowmere Marsh | 199 | 551,030 | — |
+| Chapel Ruins | 151 | 542,350 | — |
 
-> **Hardware GPU 60 fps not yet measured.** Both draw calls (`292–298`) and visible triangles (`464k`) currently exceed the `< 200` draw call and `< 300k` triangle budgets.
+> **Hardware GPU 60 fps not yet measured.** Both draw calls and visible triangles currently exceed `< 200` DC / `< 300k` tris (zero console errors). The multi-type boundary assets (`PROP_FENCE`, `NAT_ROCK_SET`, dry-stone walls, hedgerows, double-rail marsh fences) are grounded and airtight; optimization pass is queued for Phase 3.
 
 ## Known Issues / Limitations
 

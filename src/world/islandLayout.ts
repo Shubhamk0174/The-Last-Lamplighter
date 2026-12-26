@@ -87,7 +87,7 @@ export interface ShortcutGateDef {
 
 export interface BoundaryWallDef {
   id: string;
-  style: 'rock-hedge' | 'hedge' | 'marsh-rock' | 'cliff-rock';
+  style: 'dock-fence' | 'orchard-wall' | 'hedgerow' | 'marsh-barricade' | 'cliff-rocks';
   /** Wall polyline points in world (x, z). */
   points: [number, number][];
   /** Full thickness in meters (used identically for Rapier collider & visual). */
@@ -299,7 +299,7 @@ export const ISLAND_ZONES: ZoneDef[] = [
     subtitle: 'Chapter 1 · Arrival Pier',
     center: { x: 0, z: 50 },
     triggerRadius: 11,
-    safePoint: { x: 0, y: 0.85, z: 52 },
+    safePoint: { x: 0, y: 0.72, z: 52 },
     color: '#6da3c7',
   },
   {
@@ -469,33 +469,33 @@ function buildIslandBoundaryWalls(): BoundaryWallDef[] {
   const S2 = getGateEndpoints(s2);
 
   return [
-    // 1) Dock <-> Village harbor bluff line (anchored directly to B2 piers)
+    // 1) Dock <-> Village harbor line (low wooden rail fence + curb in front of cottages, rocks on flanks)
     {
       id: 'wall-dock-west',
-      style: 'rock-hedge',
+      style: 'dock-fence',
       thickness: 1.8,
       height: 3.6,
       points: [[-58, 37], [-32, 37], [-12, 37.5], [3.5, 37.6], [6.8, 35.8], B2.left],
     },
     {
       id: 'wall-dock-east',
-      style: 'rock-hedge',
+      style: 'dock-fence',
       thickness: 1.8,
       height: 3.6,
       points: [B2.right, [24, 34.5], [42, 32], [60, 30]],
     },
 
-    // 2) Village <-> Orchard & Marsh-approach corridor (anchored to B3 & B4.left)
+    // 2) Village <-> Orchard & Marsh-approach corridor (dry-stone orchard walls + wooden gates)
     {
       id: 'wall-village-orchard-west',
-      style: 'hedge',
+      style: 'orchard-wall',
       thickness: 1.6,
       height: 3.4,
       points: [[-60, 23], [-42, 22.5], [-28, 22.5], [-21.5, 19.8], B3.left],
     },
     {
       id: 'wall-village-orchard-east',
-      style: 'hedge',
+      style: 'hedgerow',
       thickness: 1.6,
       height: 3.4,
       points: [B3.right, [-9.5, 16.5], [-1.0, 16.2], [9.5, 16.0], [14.8, 14.5], B4.left],
@@ -503,7 +503,7 @@ function buildIslandBoundaryWalls(): BoundaryWallDef[] {
     // East edge of Village sealing directly to Dock east wall
     {
       id: 'wall-village-east',
-      style: 'rock-hedge',
+      style: 'hedgerow',
       thickness: 1.8,
       height: 3.6,
       points: [B4.left, [17.8, 19.5], [20.5, 27], [24, 34.5]],
@@ -512,62 +512,62 @@ function buildIslandBoundaryWalls(): BoundaryWallDef[] {
     // 3) Orchard corridor <-> Marsh (B4) and Village/Orchard <-> Chapel Spine (S1)
     {
       id: 'wall-b4-to-s1',
-      style: 'rock-hedge',
+      style: 'orchard-wall',
       thickness: 1.7,
       height: 3.5,
       points: [B4.right, [14.2, 5.4], S1.right],
     },
     {
       id: 'wall-s1-to-pond',
-      style: 'rock-hedge',
+      style: 'orchard-wall',
       thickness: 1.7,
       height: 3.5,
       points: [S1.left, [5.8, 1.5], [4.5, -2.5]],
     },
 
-    // 4) Marsh <-> Chapel (anchored to B5 piers)
+    // 4) Marsh <-> Chapel (anchored to B5 piers — boulders, driftwood stakes & reeds)
     {
       id: 'wall-b5-west',
-      style: 'marsh-rock',
+      style: 'marsh-barricade',
       thickness: 1.8,
       height: 3.6,
       points: [B5.left, [29, -14.2], [19, -11.8], [10.5, -8.0], [4.5, -2.5]],
     },
     {
       id: 'wall-b5-east',
-      style: 'marsh-rock',
+      style: 'marsh-barricade',
       thickness: 1.8,
       height: 3.6,
       points: [B5.right, [47, -11], [62, -13]],
     },
 
-    // 5) Chapel <-> Lighthouse (anchored to B6 piers)
+    // 5) Chapel <-> Lighthouse (natural stacked coastal cliff boulders)
     {
       id: 'wall-b6-north',
-      style: 'cliff-rock',
+      style: 'cliff-rocks',
       thickness: 1.9,
       height: 4.0,
       points: [B6.right, [6.2, -46], [5.5, -62]],
     },
     {
       id: 'wall-b6-south',
-      style: 'cliff-rock',
+      style: 'cliff-rocks',
       thickness: 1.9,
       height: 3.8,
       points: [B6.left, [4.8, -20], [4.5, -8], [4.5, -2.5]],
     },
 
-    // 6) Orchard <-> Lighthouse cliffside shortcut (anchored to S2 piers)
+    // 6) Orchard <-> Lighthouse cliffside shortcut (natural stacked cliff boulders)
     {
       id: 'wall-s2-west',
-      style: 'cliff-rock',
+      style: 'cliff-rocks',
       thickness: 1.9,
       height: 3.8,
       points: [S2.left, [-35, -17.5], [-58, -15]],
     },
     {
       id: 'wall-s2-east',
-      style: 'cliff-rock',
+      style: 'cliff-rocks',
       thickness: 1.9,
       height: 3.8,
       points: [S2.right, [-12, -16], [-5.5, -10], [-3.8, -2.5]],
@@ -576,7 +576,7 @@ function buildIslandBoundaryWalls(): BoundaryWallDef[] {
     // 7) Submerged pond ridge preventing shallow-water wading bypass between east & west banks
     {
       id: 'wall-pond-seam',
-      style: 'marsh-rock',
+      style: 'marsh-barricade',
       thickness: 1.8,
       height: 1.8,
       points: [[-3.8, -2.5], [1.5, -3.5], [4.5, -2.5]],
@@ -889,7 +889,7 @@ export const ISLAND_STRUCTURES: StructureDef[] = [
     assetId: 'STRUCT_PIER',
     zoneId: 'dock',
     kind: 'pier',
-    position: { x: 0, y: 0.55, z: 51.0 },
+    position: { x: 0, y: 0.4, z: 51.0 },
     size: { x: 3.4, y: 0.3, z: 14.0 },
     yawRad: 0,
     color: 0x8f6b47,
@@ -901,7 +901,7 @@ export const ISLAND_STRUCTURES: StructureDef[] = [
     assetId: 'STRUCT_PIER',
     zoneId: 'dock',
     kind: 'pier',
-    position: { x: -3.2, y: 0.55, z: 52.5 },
+    position: { x: -3.2, y: 0.4, z: 52.5 },
     size: { x: 3.2, y: 0.3, z: 2.8 },
     yawRad: 0,
     color: 0x8f6b47,
@@ -1039,7 +1039,7 @@ export const ISLAND_STRUCTURES: StructureDef[] = [
     assetId: 'STRUCT_FOOTBRIDGE',
     zoneId: 'marsh',
     kind: 'boardwalk',
-    position: { x: 35.0, y: 0.45, z: 4.8 },
+    position: { x: 35.0, y: 0.3, z: 4.8 },
     size: { x: 4.8, y: 0.3, z: 4.8 },
     yawRad: 0,
     color: 0x7b634a,

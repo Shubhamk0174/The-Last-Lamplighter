@@ -386,7 +386,7 @@ export class Game {
       this.islandWorld = new IslandWorld(this.scene, physics, this.config);
       this.islandWorld.syncState(this.islandState);
       void this.islandWorld.loadGlbAssets();
-      this.config.player.spawnPosition = { x: 0, y: 0.85, z: 54 };
+      this.config.player.spawnPosition = { x: 0, y: 0.72, z: 54 };
     } else {
       this.testCourse = new TestCourse(this.scene, physics, this.config);
       this.config.player.spawnPosition = { x: 0, y: 0.05, z: 0 };
