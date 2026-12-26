@@ -149,15 +149,11 @@ def build_windmill() -> None:
                 jitter=0.07,
             )
 
-    # Lead cap & N/E/S/W wrought-iron weathervane!
+    # Lead cap & N/E/S/W wrought-iron weathervane mast (arrow/tail split cleanly below!)
     cb.cyl(0.06, 0.58, 0.58, 12, (0, 0, 10.95), SLATE_TEAL, slot="metal")
     cb.cyl(0.05, 0.06, 1.55, 6, (0, 0, 11.75), IRON, slot="metal")
     cb.box((1.3, 0.06, 0.06), (0, 0, 12.15), IRON, slot="metal")
     cb.box((0.06, 1.1, 0.06), (0, 0, 12.15), IRON, slot="metal")
-    # Weathervane arrow pointer & fletched tail
-    cb.box((1.55, 0.07, 0.08), (0, 0, 12.52), IRON, slot="metal")
-    cb.box((0.36, 0.04, 0.34), (-0.64, 0, 12.52), IRON, slot="metal")
-    cb.cyl(0.01, 0.14, 0.28, 4, (0.82, 0, 12.52), IRON, rot=(0, math.pi * 0.5, 0), slot="metal")
 
     # Arched front plank door + side windows + upper loading window (-Y front!).
     add_arched_opening_frame(cb, 0.62, 1.28, (0, -2.92, 0.26), 0.0, STONES, TIMBER, with_door=True)
@@ -171,21 +167,12 @@ def build_windmill() -> None:
     cb.box((1.15, 1.45, 1.12), (0, -2.15, 8.35), TIMBER_DARK, bevel=0.03)
     cb.box((1.32, 1.55, 0.18), (0, -2.15, 8.95), CLAYS[0], slot="painted", bevel=0.02)
 
-    # Finalize static stone tower object first, then add articulated `WindmillSails` child!
-    bmesh.ops.recalc_face_normals(cb.bm, faces=cb.bm.faces)
-    tower_mesh = bpy.data.meshes.new("BLD_WINDMILL_TowerMesh")
-    cb.bm.to_mesh(tower_mesh)
-    cb.bm.free()
-    for mat in cb.materials:
-        tower_mesh.materials.append(mat)
-    if "Col" in tower_mesh.color_attributes:
-        tower_mesh.color_attributes.active_color = tower_mesh.color_attributes["Col"]
-        tower_mesh.color_attributes.render_color_index = list(tower_mesh.color_attributes.keys()).index("Col")
-    tower_obj = bpy.data.objects.new("BLD_WINDMILL", tower_mesh)
-    bpy.context.collection.objects.link(tower_obj)
+    # Ground static tower cleanly and parent articulated sub-assemblies beneath it.
+    min_z = min(v.co.z for v in cb.bm.verts)
+    tower_obj = cb.to_object("BLD_WINDMILL", ground_to_zero=True)
 
-    # Separate named spinning sails assembly (`WindmillSails`) centered cleanly at axle hub!
-    sb = bc.CraftBuilder("WindmillSails", seed=309)
+    # Separate spinning sails assembly parented at axle hub (-Y front -> glTF +Z).
+    sb = bc.CraftBuilder("Spin_WindmillSails", seed=309)
     sb.cyl(0.42, 0.42, 0.62, 10, (0, 0, 0), TIMBER_DARK, rot=(math.pi * 0.5, 0, 0))
     sb.cyl(0.24, 0.24, 0.72, 10, (0, -0.05, 0), IRON, rot=(math.pi * 0.5, 0, 0), slot="metal")
     for i in range(4):
@@ -205,37 +192,47 @@ def build_windmill() -> None:
         # Cream woven canvas cloth panel!
         sb.box((3.55, 0.04, 0.96), blade_pos(3.2, 0.55, -0.1), SAIL_CREAM, rot=(0, -ang, 0), jitter=0.04)
 
-    bmesh.ops.recalc_face_normals(sb.bm, faces=sb.bm.faces)
-    sails_mesh = bpy.data.meshes.new("WindmillSails_Mesh")
-    sb.bm.to_mesh(sails_mesh)
-    sb.bm.free()
-    for mat in sb.materials:
-        sails_mesh.materials.append(mat)
-    if "Col" in sails_mesh.color_attributes:
-        sails_mesh.color_attributes.active_color = sails_mesh.color_attributes["Col"]
-        sails_mesh.color_attributes.render_color_index = list(sails_mesh.color_attributes.keys()).index("Col")
-    sails_obj = bpy.data.objects.new("WindmillSails", sails_mesh)
-    sails_obj.location = (0.0, -3.02, 8.35)
-    bpy.context.collection.objects.link(sails_obj)
-
-    bpy.ops.object.select_all(action="DESELECT")
-    tower_obj.select_set(True)
-    sails_obj.select_set(True)
-    bpy.context.view_layer.objects.active = tower_obj
-    out = os.path.join(OUT_DIR, "BLD_WINDMILL.glb")
-    bpy.ops.export_scene.gltf(
-        filepath=out,
-        export_format="GLB",
-        export_yup=True,
-        export_apply=True,
-        export_texcoords=False,
-        export_normals=True,
-        export_vertex_color="MATERIAL",
-        export_all_vertex_colors=True,
-        export_materials="EXPORT",
-        use_selection=True,
+    sails_obj = sb.to_object(
+        "Spin_WindmillSails",
+        location=(0.0, -3.02, 8.35 - min_z),
+        parent=tower_obj,
     )
-    print(f"EXPORTED {out}  (tower + articulated WindmillSails)")
+
+    # Articulated weathervane arrow pivoting around vertical mast axis (Blender Z -> glTF Y).
+    vb = bc.CraftBuilder("Sway_Weathervane", seed=310)
+    vb.box((1.55, 0.07, 0.08), (0, 0, 0), IRON, slot="metal")
+    vb.box((0.36, 0.04, 0.34), (-0.64, 0, 0), IRON, slot="metal")
+    vb.cyl(0.01, 0.14, 0.28, 4, (0.82, 0, 0), IRON, rot=(0, math.pi * 0.5, 0), slot="metal")
+    vane_obj = vb.to_object(
+        "Sway_Weathervane",
+        location=(0.0, 0.0, 12.52 - min_z),
+        parent=tower_obj,
+    )
+
+    # Bake continuous Spin clip (8 s at 30 fps = 240 frames): sails spin 360° while vane drifts in breeze.
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        sails_obj,
+        "Spin",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (241, (0.0, math.pi * 2.0, 0.0))]},
+        interpolation="LINEAR",
+    )
+    bc.add_nla_keyframes(
+        vane_obj,
+        "Spin",
+        {
+            "rotation_euler": [
+                (1, (0.0, 0.0, -0.22)),
+                (80, (0.0, 0.0, 0.18)),
+                (160, (0.0, 0.0, -0.10)),
+                (241, (0.0, 0.0, -0.22)),
+            ]
+        },
+        interpolation="BEZIER",
+    )
+
+    out = os.path.join(OUT_DIR, "BLD_WINDMILL.glb")
+    bc.export_assembly(tower_obj, [tower_obj, sails_obj, vane_obj], out, export_animations=True)
 
 
 def build_chapel_ruins() -> None:

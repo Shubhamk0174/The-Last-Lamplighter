@@ -120,23 +120,16 @@ def build_cottage() -> None:
     cb.box((0.08, 0.12, 0.94), (0, rw_y - 0.02, eave_z + 1.18), TIMBER, bevel=0.015)
     cb.box((0.94, 0.12, 0.08), (0, rw_y - 0.02, eave_z + 1.18), TIMBER, bevel=0.015)
 
-    # Recessed wooden plank front door + iron strap hinges + ring knocker + stone steps (-Y).
+    # Recessed wooden plank front door moved to articulated Door_Front child below!
     dy = -d * 0.5
     # Two-stepped stone landing
     cb.box((1.65, 0.65, 0.22), (0, dy - 0.34, 0.11), STONES[0], bevel=0.03)
     cb.box((1.42, 0.44, 0.24), (0, dy - 0.22, 0.34), STONES[1], bevel=0.03)
-    # Heavy door frame
+    # Dark interior doorway backing set cleanly behind door planks + heavy door frame
+    cb.box((1.18, 0.06, 1.94), (0, dy + 0.14, 1.40), 0x1D2226)
     cb.box((1.42, 0.22, 0.18), (0, dy - 0.06, 2.38), TIMBER, bevel=0.02)
     for sx in (-0.66, 0.66):
         cb.box((0.18, 0.22, 1.98), (sx, dy - 0.06, 1.44), TIMBER, bevel=0.02)
-    # Vertical planks
-    for pi in range(5):
-        px = -0.46 + pi * 0.23
-        cb.box((0.215, 0.12, 1.88), (px, dy + 0.02, 1.4), TIMBER_LIGHT if pi % 2 == 0 else TIMBER, bevel=0.012)
-    # Forged iron strap hinges + ring knocker
-    for hz in (1.92, 0.96):
-        cb.box((0.68, 0.05, 0.09), (-0.22, dy - 0.06, hz), IRON, slot="metal", bevel=0.01)
-    cb.torus(0.085, 0.02, 10, 6, (0.34, dy - 0.08, 1.38), IRON, rot=(math.pi * 0.5, 0, 0), slot="metal")
 
     # Framed 4-pane mullioned windows (2 front, 1 each side, 1 back).
     bc.add_mullion_window(cb, 0.88, 0.96, (-1.62, dy - 0.02, 1.65), 0.0, TIMBER, GLASS)
@@ -154,7 +147,30 @@ def build_cottage() -> None:
     cb.box((1.16, 1.16, 0.28), (cx, cy, 7.62), STONES[1], bevel=0.04)
     cb.box((0.96, 0.96, 0.22), (cx, cy, 7.82), STONES[4], bevel=0.03)
 
-    cb.finalize_and_export(os.path.join(OUT_DIR, "BLD_COTTAGE.glb"))
+    import bpy
+    min_z = min(v.co.z for v in cb.bm.verts)
+    cot_obj = cb.to_object("BLD_COTTAGE", ground_to_zero=True)
+
+    db = bc.CraftBuilder("Door_Front", seed=211)
+    db.materials = list(cb.materials)
+    db.mat_slots = dict(cb.mat_slots)
+    for pi in range(5):
+        px = -0.46 + pi * 0.23
+        db.box((0.215, 0.12, 1.88), (px, dy + 0.02, 1.4), TIMBER_LIGHT if pi % 2 == 0 else TIMBER, bevel=0.012)
+    for hz in (1.92, 0.96):
+        db.box((0.68, 0.05, 0.09), (-0.22, dy - 0.06, hz), IRON, slot="metal", bevel=0.01)
+    db.torus(0.085, 0.02, 10, 6, (0.34, dy - 0.08, 1.38), IRON, rot=(math.pi * 0.5, 0, 0), slot="metal")
+    db.shift_all(0.57, -(dy + 0.02), -1.40)
+    door_obj = db.to_object("Door_Front", location=(-0.57, dy + 0.02, 1.40 - min_z), parent=cot_obj)
+
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        door_obj,
+        "DoorOpen",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (35, (0.0, 0.0, -1.45)), (85, (0.0, 0.0, -1.45)), (120, (0.0, 0.0, 0.0))]},
+        interpolation="BEZIER",
+    )
+    bc.export_assembly(cot_obj, [cot_obj, door_obj], os.path.join(OUT_DIR, "BLD_COTTAGE.glb"), export_animations=True)
 
 
 def build_bakery() -> None:
@@ -235,20 +251,15 @@ def build_bakery() -> None:
             lx = wx - 0.9 + li * 0.6
             cb.sphere(0.18, (lx, dy - 0.04, sh_z + 0.05), 0xD99749 if (li + int(sh_z * 2)) % 2 == 0 else 0xC47C38, scale=(1.25, 0.8, 0.72), subdiv=1, jitter=0.06)
 
-    # Warm paneled wooden front door + upper window + glowing brass wall lantern!
+    # Warm paneled wooden front door + upper window + hanging door lantern moved to articulated children!
     dx = 1.48
+    cb.box((1.06, 0.06, 1.94), (dx, dy + 0.14, 1.28), 0x1D2226)
     cb.box((1.28, 0.18, 0.14), (dx, dy - 0.05, 2.28), TIMBER, bevel=0.02)
     for sx in (dx - 0.56, dx + 0.56):
         cb.box((0.15, 0.18, 1.96), (sx, dy - 0.05, 1.3), TIMBER, bevel=0.02)
-    cb.box((1.02, 0.1, 1.9), (dx, dy + 0.02, 1.28), TIMBER_LIGHT, bevel=0.015)
-    cb.box((0.6, 0.08, 0.62), (dx, dy - 0.03, 1.72), GLASS, slot="painted")
-    cb.box((0.06, 0.11, 0.62), (dx, dy - 0.04, 1.72), TIMBER)
-    cb.box((0.6, 0.11, 0.06), (dx, dy - 0.04, 1.72), TIMBER)
     cb.box((1.36, 0.52, 0.2), (dx, dy - 0.25, 0.1), STONES[0], bevel=0.03)
-    # Glowing hanging door lantern
+    # Lantern wall bracket arm (lantern body itself swings from tip!)
     cb.box((0.36, 0.06, 0.06), (2.28, dy - 0.18, 2.15), IRON, slot="metal")
-    cb.cyl(0.11, 0.08, 0.24, 6, (2.34, dy - 0.28, 1.92), GLOW, slot="emissive")
-    cb.cyl(0.16, 0.03, 0.12, 6, (2.34, dy - 0.28, 2.08), IRON, slot="metal")
 
     # Upper gable 4-pane window + wooden flower box with colorful blossoms!
     bc.add_mullion_window(cb, 0.92, 0.92, (0, dy - 0.02, eave_z + 1.15), 0.0, TIMBER, GLASS)
@@ -259,7 +270,7 @@ def build_bakery() -> None:
         fcol = [0xF0C954, 0xF0ECE0, 0xD97D87][fi % 3]
         cb.sphere(0.075, (fx, dy - 0.28, eave_z + 0.86), fcol)
 
-    # Left-side hanging wooden bakery sign on wrought-iron bracket!
+    # Left-side wrought-iron bracket (hanging wooden sign swings cleanly below!)
     cb.box((0.88, 0.07, 0.07), (-w * 0.5 - 0.42, dy + 0.35, 2.82), IRON, slot="metal")
     bc.add_curved_brace(
         cb,
@@ -269,7 +280,6 @@ def build_bakery() -> None:
         0.028,
         IRON,
     )
-    cb.box((0.68, 0.09, 0.54), (-w * 0.5 - 0.52, dy + 0.35, 2.38), TIMBER_LIGHT, bevel=0.025)
 
     # Side & rear windows
     bc.add_mullion_window(cb, 0.92, 0.96, (w * 0.5 + 0.02, -1.1, 1.72), math.pi * 0.5, TIMBER, GLASS)
@@ -306,7 +316,63 @@ def build_bakery() -> None:
         for li in range(4):
             cb.cyl(0.09, 0.09, 0.72, 6, (w * 0.5 + 0.28 + li * 0.2, oy - 1.55, 0.16 + row * 0.17), TIMBER_LIGHT if (row + li) % 2 == 0 else TIMBER, rot=(math.pi * 0.5, 0, 0))
 
-    cb.finalize_and_export(os.path.join(OUT_DIR, "BLD_BAKERY.glb"))
+    import bpy
+    min_z = min(v.co.z for v in cb.bm.verts)
+    bakery_obj = cb.to_object("BLD_BAKERY", ground_to_zero=True)
+
+    # Articulated swinging wooden bakery sign pivoted on horizontal bracket bar.
+    sb = bc.CraftBuilder("Sway_HangingSign", seed=212)
+    sb.materials = list(cb.materials)
+    sb.mat_slots = dict(cb.mat_slots)
+    sb.box((0.68, 0.09, 0.54), (0.0, 0.0, -0.44), TIMBER_LIGHT, bevel=0.025)
+    sb.cyl(0.02, 0.02, 0.18, 6, (-0.22, 0.0, -0.09), IRON, slot="metal")
+    sb.cyl(0.02, 0.02, 0.18, 6, (0.22, 0.0, -0.09), IRON, slot="metal")
+    sign_obj = sb.to_object("Sway_HangingSign", location=(-w * 0.5 - 0.52, dy + 0.35, 2.82 - min_z), parent=bakery_obj)
+
+    # Articulated swaying front door lantern pivoted under bracket.
+    lb = bc.CraftBuilder("Sway_DoorLantern", seed=213)
+    lb.materials = list(cb.materials)
+    lb.mat_slots = dict(cb.mat_slots)
+    lb.cyl(0.11, 0.08, 0.24, 6, (0.0, 0.0, -0.23), GLOW, slot="emissive")
+    lb.cyl(0.16, 0.03, 0.12, 6, (0.0, 0.0, -0.07), IRON, slot="metal")
+    lantern_obj = lb.to_object("Sway_DoorLantern", location=(2.34, dy - 0.28, 2.15 - min_z), parent=bakery_obj)
+
+    # Articulated hinged front bakery door.
+    db = bc.CraftBuilder("Door_Front", seed=214)
+    db.materials = list(cb.materials)
+    db.mat_slots = dict(cb.mat_slots)
+    db.box((1.02, 0.1, 1.9), (dx, dy + 0.02, 1.28), TIMBER_LIGHT, bevel=0.015)
+    db.box((0.6, 0.08, 0.62), (dx, dy - 0.03, 1.72), GLASS, slot="painted")
+    db.box((0.06, 0.11, 0.62), (dx, dy - 0.04, 1.72), TIMBER)
+    db.box((0.6, 0.11, 0.06), (dx, dy - 0.04, 1.72), TIMBER)
+    db.shift_all(-(dx - 0.51), -(dy + 0.02), -1.28)
+    door_obj = db.to_object("Door_Front", location=(dx - 0.51, dy + 0.02, 1.28 - min_z), parent=bakery_obj)
+
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        sign_obj,
+        "IdleSway",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (30, (0.12, 0.0, 0.0)), (60, (-0.12, 0.0, 0.0)), (91, (0.0, 0.0, 0.0))]},
+        interpolation="BEZIER",
+    )
+    bc.add_nla_keyframes(
+        lantern_obj,
+        "IdleSway",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (24, (0.08, 0.06, 0.0)), (66, (-0.08, -0.06, 0.0)), (91, (0.0, 0.0, 0.0))]},
+        interpolation="BEZIER",
+    )
+    bc.add_nla_keyframes(
+        door_obj,
+        "DoorOpen",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (35, (0.0, 0.0, -1.45)), (85, (0.0, 0.0, -1.45)), (120, (0.0, 0.0, 0.0))]},
+        interpolation="BEZIER",
+    )
+    bc.export_assembly(
+        bakery_obj,
+        [bakery_obj, sign_obj, lantern_obj, door_obj],
+        os.path.join(OUT_DIR, "BLD_BAKERY.glb"),
+        export_animations=True,
+    )
 
 
 def build_pier() -> None:
@@ -479,37 +545,86 @@ def build_rowboat() -> None:
     cb.box((1.38, 0.38, 0.07), (0, -0.05, 0.44), oak, bevel=0.015)
     cb.box((1.05, 0.46, 0.07), (0, 1.4, 0.48), oak, bevel=0.015)
 
-    # Twin forged-iron U-shaped oarlocks + two sculpted wooden oars with paddle blades!
+    # Twin forged-iron U-shaped oarlocks (oars + bow lantern split below as articulated children!)
     for side in (-1.0, 1.0):
         ox, oy, oz = side * 0.77, 0.18, 0.62
         cb.cyl(0.035, 0.035, 0.12, 6, (ox, oy, oz + 0.02), IRON, slot="metal")
         cb.torus(0.068, 0.018, 8, 5, (ox, oy, oz + 0.1), IRON, rot=(0, math.pi * 0.5, 0), arc=math.pi * 1.15, slot="metal")
 
-        # Oar resting angled cleanly across thwart & oarlock
-        p_grip = (side * 0.16, -0.82, 0.48)
-        p_lock = (ox, oy, oz + 0.11)
-        p_tip = (side * 0.88, 1.24, 0.78)
-        cb.tube([p_grip, p_lock, p_tip], 0.028, 7, oak_dark)
-        # Sculpted flat paddle blade at stern end
-        cb.box((0.18, 0.62, 0.035), (side * 0.86, 1.18, 0.76), oak, rot=(0.2, 0.1, side * -0.35), bevel=0.012)
-
     # Coiled mooring rope on the bow deck
     for rr in (0.1, 0.16, 0.22):
         cb.torus(rr, 0.028, 12, 5, (0.0, -1.32, 0.52), ROPE)
 
-    # Bow lantern post + cross-arm + forged hanging ring + warm glowing hexagonal lantern!
+    # Bow lantern post + cross-arm + forged hanging ring
     cb.box((0.12, 0.12, 1.08), (0, -1.78, 0.98), oak_dark, bevel=0.02)
     cb.box((0.1, 0.44, 0.1), (0, -1.94, 1.44), oak_dark, bevel=0.015)
     cb.torus(0.045, 0.01, 8, 5, (0, -2.08, 1.37), IRON, rot=(0, math.pi * 0.5, 0), slot="metal")
-    # Glowing lantern core + iron roof/base/cage bars
-    cb.cyl(0.115, 0.085, 0.26, 6, (0, -2.08, 1.15), GLOW, slot="emissive")
-    cb.cyl(0.025, 0.165, 0.12, 6, (0, -2.08, 1.31), IRON, slot="metal")
-    cb.cyl(0.105, 0.125, 0.045, 6, (0, -2.08, 1.01), IRON, slot="metal")
+
+    import bpy
+    min_z = min(v.co.z for v in cb.bm.verts)
+    hull_obj = cb.to_object("PROP_ROWBOAT", ground_to_zero=True)
+
+    # Articulated oars pivoted squarely inside each iron oarlock
+    oars = []
+    for side, nm in ((-1.0, "Anim_OarLeft"), (1.0, "Anim_OarRight")):
+        ox, oy, oz = side * 0.77, 0.18, 0.73
+        ob = bc.CraftBuilder(nm, seed=221 if side < 0 else 222)
+        ob.materials = list(cb.materials)
+        ob.mat_slots = dict(cb.mat_slots)
+        p_grip = (side * 0.16, -0.82, 0.48)
+        p_lock = (ox, oy, oz)
+        p_tip = (side * 0.88, 1.24, 0.78)
+        ob.tube([p_grip, p_lock, p_tip], 0.028, 7, oak_dark)
+        ob.box((0.18, 0.62, 0.035), (side * 0.86, 1.18, 0.76), oak, rot=(0.2, 0.1, side * -0.35), bevel=0.012)
+        ob.shift_all(-ox, -oy, -oz)
+        oars.append(ob.to_object(nm, location=(ox, oy, oz - min_z), parent=hull_obj))
+
+    # Articulated hanging bow lantern pivoted at cross-arm ring
+    lb = bc.CraftBuilder("Sway_BowLantern", seed=223)
+    lb.materials = list(cb.materials)
+    lb.mat_slots = dict(cb.mat_slots)
+    lb.cyl(0.115, 0.085, 0.26, 6, (0, 0, -0.22), GLOW, slot="emissive")
+    lb.cyl(0.025, 0.165, 0.12, 6, (0, 0, -0.06), IRON, slot="metal")
+    lb.cyl(0.105, 0.125, 0.045, 6, (0, 0, -0.36), IRON, slot="metal")
     for i in range(4):
         a = i * math.pi * 0.5 + math.pi * 0.25
-        cb.box((0.016, 0.016, 0.27), (math.cos(a) * 0.105, -2.08 + math.sin(a) * 0.105, 1.15), IRON, slot="metal")
+        lb.box((0.016, 0.016, 0.27), (math.cos(a) * 0.105, math.sin(a) * 0.105, -0.22), IRON, slot="metal")
+    bow_lantern = lb.to_object("Sway_BowLantern", location=(0.0, -2.08, 1.37 - min_z), parent=hull_obj)
 
-    cb.finalize_and_export(os.path.join(OUT_DIR, "PROP_ROWBOAT.glb"))
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        bow_lantern,
+        "IdleBob",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (30, (0.09, 0.05, 0.0)), (60, (-0.09, -0.05, 0.0)), (91, (0.0, 0.0, 0.0))]},
+        interpolation="BEZIER",
+    )
+    bc.add_nla_keyframes(
+        hull_obj,
+        "IdleBob",
+        {
+            "rotation_euler": [(1, (0.0, 0.0, 0.0)), (45, (0.025, 0.02, 0.0)), (91, (0.0, 0.0, 0.0))],
+            "location": [(1, (0.0, 0.0, 0.0)), (45, (0.0, 0.0, 0.045)), (91, (0.0, 0.0, 0.0))],
+        },
+        interpolation="BEZIER",
+    )
+    bc.add_nla_keyframes(
+        oars[0],
+        "Row",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (25, (0.18, 0.0, 0.42)), (50, (-0.12, 0.0, -0.35)), (75, (0.0, 0.0, 0.0))]},
+        interpolation="BEZIER",
+    )
+    bc.add_nla_keyframes(
+        oars[1],
+        "Row",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (25, (0.18, 0.0, -0.42)), (50, (-0.12, 0.0, 0.35)), (75, (0.0, 0.0, 0.0))]},
+        interpolation="BEZIER",
+    )
+    bc.export_assembly(
+        hull_obj,
+        [hull_obj, oars[0], oars[1], bow_lantern],
+        os.path.join(OUT_DIR, "PROP_ROWBOAT.glb"),
+        export_animations=True,
+    )
 
 
 if __name__ == "__main__":

@@ -17,12 +17,14 @@ export interface DebugStatsSnapshot {
   litLamps: LampId[];
   pathTimerSec: number;
   pathTimerRunning: boolean;
+  freeCamActive: boolean;
 }
 
 export interface DebugPanelCallbacks {
   onToggleWireframe: (enabled: boolean) => void;
   onConfigChanged: () => void;
   onToggleMap: () => void;
+  onToggleFreeCam: () => void;
   onSwitchWorld: () => void;
   onTeleportZone: (index: number) => void;
   onAdvanceProgression: () => void;
@@ -63,6 +65,7 @@ export class DebugPanel {
   private visible = false;
   private wireframeEnabled = false;
   private invertYCheckbox: HTMLInputElement | null = null;
+  private freeCamBtn: HTMLButtonElement | null = null;
   private switchWorldBtn: HTMLButtonElement | null = null;
   private timerToggleBtn: HTMLButtonElement | null = null;
   private readonly lampCheckboxes = new Map<LampId, HTMLInputElement>();
@@ -117,6 +120,9 @@ export class DebugPanel {
     if (this.switchWorldBtn) {
       this.switchWorldBtn.textContent =
         stats.worldMode === 'island' ? 'Switch to Test Course' : 'Switch to Island';
+    }
+    if (this.freeCamBtn) {
+      this.freeCamBtn.textContent = stats.freeCamActive ? 'Free Camera (ON)' : 'Free Camera (F)';
     }
     if (this.timerToggleBtn) {
       this.timerToggleBtn.textContent = stats.pathTimerRunning ? 'Stop Timer' : 'Start Timer';
@@ -227,10 +233,13 @@ export class DebugPanel {
     const mapBtn = this.createActionButton('Top-Down Map (M)', () => {
       this.callbacks.onToggleMap();
     });
+    this.freeCamBtn = this.createActionButton('Free Camera (F)', () => {
+      this.callbacks.onToggleFreeCam();
+    });
     this.switchWorldBtn = this.createActionButton('Switch to Test Course', () => {
       this.callbacks.onSwitchWorld();
     });
-    worldRow.append(mapBtn, this.switchWorldBtn);
+    worldRow.append(mapBtn, this.freeCamBtn, this.switchWorldBtn);
     worldSection.appendChild(worldRow);
 
     const tpRow = document.createElement('div');

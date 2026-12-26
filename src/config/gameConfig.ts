@@ -177,7 +177,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   camera: {
     fovDeg: 58,
     near: 0.1,
-    far: 200,
+    far: 420,
     pivotHeight: 1.05,
     defaultDistance: 4.0,
     minDistance: 2.5,

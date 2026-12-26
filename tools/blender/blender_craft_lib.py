@@ -331,28 +331,59 @@ class CraftBuilder:
         self._paint_faces(created, hex_color, slot, jitter, ao_base_z, ao_height, ao_strength, smooth)
         tmp.free()
 
-    def finalize_and_export(self, out_glb_path: str, ground_to_zero: bool = True) -> None:
+    def shift_all(self, dx: float, dy: float, dz: float) -> None:
+        """Shifts every vertex so the object's local origin lands at its exact hinge/axle pivot."""
+        offset = Vector((dx, dy, dz))
+        for v in self.bm.verts:
+            v.co += offset
+
+    def to_object(
+        self,
+        obj_name: str | None = None,
+        ground_to_zero: bool = False,
+        location: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        parent: bpy.types.Object | None = None,
+        strip_unused_mats: bool = True,
+    ) -> bpy.types.Object:
+        """Finalizes this builder into a linked Blender object while preserving its local pivot."""
+        name = obj_name or self.asset_name
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
         if ground_to_zero and len(self.bm.verts) > 0:
             min_z = min(v.co.z for v in self.bm.verts)
             for v in self.bm.verts:
                 v.co.z -= min_z
 
-        mesh = bpy.data.meshes.new(f"{self.asset_name}_Mesh")
+        used_slots: list[int] = sorted({f.material_index for f in self.bm.faces}) if strip_unused_mats else list(range(len(self.materials)))
+        if strip_unused_mats and len(used_slots) < len(self.materials):
+            remap = {old_i: new_i for new_i, old_i in enumerate(used_slots)}
+            for f in self.bm.faces:
+                f.material_index = remap[f.material_index]
+            mats_to_add = [self.materials[i] for i in used_slots]
+        else:
+            mats_to_add = list(self.materials)
+
+        mesh = bpy.data.meshes.new(f"{name}_Mesh")
         self.bm.to_mesh(mesh)
         self.bm.free()
 
-        # Ensure Blender 5.3 exports COLOR_0 cleanly to glTF 2.0.
         if "Col" in mesh.color_attributes:
             mesh.color_attributes.active_color = mesh.color_attributes["Col"]
             mesh.color_attributes.render_color_index = list(mesh.color_attributes.keys()).index("Col")
 
-        for mat in self.materials:
+        for mat in mats_to_add:
             mesh.materials.append(mat)
 
-        # Strip unused material slots? Keep glTF clean: export only used material slots.
-        obj = bpy.data.objects.new(self.asset_name, mesh)
+        obj = bpy.data.objects.new(name, mesh)
+        obj.location = Vector(location)
         bpy.context.collection.objects.link(obj)
+        if parent is not None:
+            obj.parent = parent
+            obj.matrix_parent_inverse = Matrix.Identity(4)
+        return obj
+
+    def finalize_and_export(self, out_glb_path: str, ground_to_zero: bool = True) -> None:
+        obj = self.to_object(self.asset_name, ground_to_zero=ground_to_zero, strip_unused_mats=True)
+        bpy.ops.object.select_all(action="DESELECT")
         bpy.context.view_layer.objects.active = obj
         obj.select_set(True)
 
@@ -369,8 +400,107 @@ class CraftBuilder:
             export_materials="EXPORT",
             use_selection=True,
         )
+        mesh = obj.data
         tris = sum(max(0, len(p.vertices) - 2) for p in mesh.polygons)
         print(f"EXPORTED {out_glb_path}  verts={len(mesh.vertices)}  tris={tris}")
+
+
+def add_nla_keyframes(
+    obj: bpy.types.Object,
+    clip_name: str,
+    keys: dict[str, list[tuple[int, tuple[float, float, float]]]],
+    interpolation: str = "LINEAR",
+) -> None:
+    """
+    Bakes keyed local transform tracks onto a dedicated NLA track named `clip_name`.
+    `keys` maps Blender data_path ('rotation_euler', 'location', 'scale') -> [(frame, (x, y, z)), ...].
+    """
+    obj.rotation_mode = "XYZ"
+    if obj.animation_data is None:
+        obj.animation_data_create()
+
+    action = bpy.data.actions.new(name=f"{obj.name}_{clip_name}")
+    obj.animation_data.action = action
+
+    frame_min = 10**9
+    frame_max = -10**9
+    for data_path, samples in keys.items():
+        for frame, values in samples:
+            frame_min = min(frame_min, frame)
+            frame_max = max(frame_max, frame)
+            setattr(obj, data_path, values)
+            obj.keyframe_insert(data_path=data_path, frame=frame)
+
+    # Set interpolation cleanly on all fcurves (Blender 5.x layered action API fallback safe).
+    fcurves = []
+    if hasattr(action, "fcurves") and len(action.fcurves) > 0:
+        fcurves = list(action.fcurves)
+    elif hasattr(action, "layers"):
+        for layer in action.layers:
+            for strip in getattr(layer, "strips", []):
+                for cb_bag in getattr(strip, "channelbags", []):
+                    fcurves.extend(getattr(cb_bag, "fcurves", []))
+
+    for fc in fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = interpolation
+
+    # Reset object rest pose to frame 0/first sample & push action into its own NLA track.
+    if frame_min < frame_max:
+        bpy.context.scene.frame_start = min(bpy.context.scene.frame_start, frame_min) if bpy.context.scene.frame_start > 0 else frame_min
+        bpy.context.scene.frame_end = max(bpy.context.scene.frame_end, frame_max)
+    for data_path, samples in keys.items():
+        if samples:
+            setattr(obj, data_path, samples[0][1])
+
+    track = obj.animation_data.nla_tracks.new()
+    track.name = clip_name
+    strip = track.strips.new(clip_name, frame_min if frame_min < 10**9 else 1, action)
+    strip.name = clip_name
+    obj.animation_data.action = None
+
+
+def export_assembly(
+    root_obj: bpy.types.Object,
+    objects: list[bpy.types.Object],
+    out_glb_path: str,
+    export_animations: bool = True,
+    export_texcoords: bool = False,
+) -> None:
+    """
+    Exports a hierarchical multi-object GLB preserving local pivot origins (`export_apply=False`)
+    and baking NLA tracks as named glTF animation clips (`export_animation_mode='NLA_TRACKS'`).
+    """
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = root_obj
+
+    os.makedirs(os.path.dirname(out_glb_path), exist_ok=True)
+    bpy.ops.export_scene.gltf(
+        filepath=out_glb_path,
+        export_format="GLB",
+        export_yup=True,
+        export_apply=False,
+        export_texcoords=export_texcoords,
+        export_normals=True,
+        export_vertex_color="MATERIAL",
+        export_all_vertex_colors=True,
+        export_materials="EXPORT",
+        export_animations=export_animations,
+        export_animation_mode="NLA_TRACKS" if export_animations else "ACTIONS",
+        export_nla_strips_merged_animation_name="Animation",
+        export_optimize_animation_size=True,
+        export_force_sampling=True,
+        export_def_bones=False,
+        use_selection=True,
+    )
+    total_tris = sum(
+        sum(max(0, len(p.vertices) - 2) for p in obj.data.polygons)
+        for obj in objects
+        if obj.type == "MESH"
+    )
+    print(f"EXPORTED {out_glb_path}  objects={len(objects)}  tris={total_tris}  anims={export_animations}")
 
 
 def add_stone_course_ring(
@@ -474,14 +604,14 @@ def add_storybook_shingle_roof(
             p_top = slope_pt(side, 0.0, ym)
             p_bot = slope_pt(side, 1.0, ym)
             mx = (p_top[0] + p_bot[0]) * 0.5
-                # Keep roof backing deck tucked cleanly underneath all overlapping tiles.
-            mz = (p_top[2] + p_bot[2]) * 0.5 - 0.18
+            # Keep roof backing deck tucked well underneath all overlapping curved shingle tiles!
+            mz = (p_top[2] + p_bot[2]) * 0.5 - 0.26
             run = abs(p_bot[0] - p_top[0])
             rise = p_top[2] - p_bot[2]
             length = math.hypot(run, rise) + 0.08
             ang_y = side * math.atan2(rise, run)
             cb.box(
-                (length, (y1 - y0) + 0.06, 0.18),
+                (length, (y1 - y0) + 0.06, 0.16),
                 (mx, ym, mz),
                 trim_color,
                 rot=(0.0, ang_y, 0.0),
@@ -493,32 +623,31 @@ def add_storybook_shingle_roof(
     for side in (-1.0, 1.0):
         for r in range(rows):
             f0 = r / rows
-            f1 = (r + 1.08) / rows
-            fm = (f0 + f1) * 0.5
+            f1 = (r + 1.12) / rows
             y_offset = (tile_d * 0.45) if (r % 2 == 1) else 0.0
             for c in range(cols + (1 if r % 2 == 1 else 0)):
                 ym = -half_d + (c + 0.5) * tile_d - y_offset
                 if ym < -half_d - 0.04 or ym > half_d + 0.04:
                     continue
-                actual_td = min(tile_d * 1.08, (half_d + 0.14 - abs(ym)) * 2.0 + tile_d * 0.35)
+                actual_td = min(tile_d * 1.12, (half_d + 0.14 - abs(ym)) * 2.0 + tile_d * 0.35)
                 if actual_td < 0.18:
                     continue
                 p_top = slope_pt(side, f0, ym)
                 p_bot = slope_pt(side, min(1.04, f1), ym)
                 run = abs(p_bot[0] - p_top[0])
                 rise = p_top[2] - p_bot[2]
-                t_len = math.hypot(run, rise) + 0.08
-                ang_y = side * math.atan2(rise, run) - side * 0.06  # subtle shingle overlap tilt!
+                t_len = math.hypot(run, rise) + 0.12
+                ang_y = side * math.atan2(rise, run) - side * 0.032  # clean overlap tilt with zero gaps!
                 cx = (p_top[0] + p_bot[0]) * 0.5
-                cz = (p_top[2] + p_bot[2]) * 0.5 + 0.055 + cb.rng.uniform(-0.008, 0.012)
+                cz = (p_top[2] + p_bot[2]) * 0.5 + 0.09 + cb.rng.uniform(-0.005, 0.008)
                 cb.box(
-                    (t_len, actual_td, 0.11),
+                    (t_len, actual_td, 0.14),
                     (cx, ym, cz),
                     cb.rng.choice(shingle_colors),
-                    rot=(cb.rng.uniform(-0.02, 0.02), ang_y, 0.0),
+                    rot=(cb.rng.uniform(-0.012, 0.012), ang_y, 0.0),
                     slot="painted",
                     bevel=0.0,
-                    jitter=0.07,
+                    jitter=0.06,
                 )
 
     # Chunky ridge cap tiles running along the sagging crest!

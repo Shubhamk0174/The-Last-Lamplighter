@@ -393,27 +393,58 @@ def build_amber_moth() -> None:
     wing_mat = create_wing_material(albedo_path, emissive_path)
     wing_l = _build_wing_mesh("WingLeft", -1.0, (-0.068, 0.024, 0.242 - min_z), wing_mat)
     wing_r = _build_wing_mesh("WingRight", 1.0, (0.068, 0.024, 0.242 - min_z), wing_mat)
+    wing_l.parent = body_obj
+    wing_r.parent = body_obj
+    wing_l.matrix_parent_inverse = Matrix.Identity(4)
+    wing_r.matrix_parent_inverse = Matrix.Identity(4)
 
-    for obj in (body_obj, wing_l, wing_r):
-        obj.select_set(True)
-    bpy.context.view_layer.objects.active = body_obj
+    # Bake embedded Flutter clip (0.6 s wingbeat loop at 30 fps) for Asset Studio & viewers.
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        wing_l,
+        "Flutter",
+        {
+            "rotation_euler": [
+                (1, (0.0, 0.0, -0.45)),
+                (10, (0.0, 0.0, 0.48)),
+                (19, (0.0, 0.0, -0.45)),
+            ]
+        },
+        interpolation="BEZIER",
+    )
+    bc.add_nla_keyframes(
+        wing_r,
+        "Flutter",
+        {
+            "rotation_euler": [
+                (1, (0.0, 0.0, 0.45)),
+                (10, (0.0, 0.0, -0.48)),
+                (19, (0.0, 0.0, 0.45)),
+            ]
+        },
+        interpolation="BEZIER",
+    )
+    bc.add_nla_keyframes(
+        body_obj,
+        "Flutter",
+        {
+            "location": [
+                (1, (0.0, 0.0, 0.0)),
+                (10, (0.0, 0.0, 0.035)),
+                (19, (0.0, 0.0, 0.0)),
+            ]
+        },
+        interpolation="BEZIER",
+    )
 
     out_path = os.path.join(OUT_DIR, "CRIT_AMBER_MOTH.glb")
-    os.makedirs(OUT_DIR, exist_ok=True)
-    bpy.ops.export_scene.gltf(
-        filepath=out_path,
-        export_format="GLB",
-        export_yup=True,
-        export_apply=False,  # preserve wing root pivot origins for live flapping!
+    bc.export_assembly(
+        body_obj,
+        [body_obj, wing_l, wing_r],
+        out_path,
+        export_animations=True,
         export_texcoords=True,
-        export_normals=True,
-        export_vertex_color="MATERIAL",
-        export_all_vertex_colors=True,
-        export_materials="EXPORT",
-        use_selection=True,
     )
-    total_tris = sum(sum(max(0, len(p.vertices) - 2) for p in o.data.polygons) for o in (body_obj, wing_l, wing_r))
-    print(f"EXPORTED {out_path}  tris={total_tris}  objects=3 (MothBody, WingLeft, WingRight)")
 
 
 if __name__ == "__main__":

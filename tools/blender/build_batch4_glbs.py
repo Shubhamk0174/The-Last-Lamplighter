@@ -373,23 +373,51 @@ def build_l1_village() -> None:
     for sx in (-1.0, 1.0):
         add_scroll_arm(cb, sx, 2.52, 0.62, curl_tip=True)
 
-    # Sculpted brass hanging bell tightly chained to the right arm (+X)
-    bx, bz_arm = 0.46, 2.52
-    cb.torus(0.044, 0.014, 10, 5, (bx, 0, bz_arm - 0.05), IRON, rot=(math.pi * 0.5, 0, 0), slot="metal")
-    cb.torus(0.042, 0.014, 10, 5, (bx, 0, bz_arm - 0.11), BRASS, rot=(math.pi * 0.5, 0, math.pi * 0.5), slot="metal")
-    # Bell lathe profile
-    cb.cyl(0.072, 0.098, 0.08, 12, (bx, 0, bz_arm - 0.17), BRASS, slot="metal", smooth=True)
-    cb.cyl(0.098, 0.132, 0.16, 12, (bx, 0, bz_arm - 0.28), BRASS, slot="metal", smooth=True)
-    cb.cyl(0.132, 0.195, 0.09, 12, (bx, 0, bz_arm - 0.39), BRASS_BRIGHT, slot="metal", smooth=True)
-    cb.sphere(0.044, (bx, 0, bz_arm - 0.45), BRASS_BRIGHT, subdiv=1, slot="metal", smooth=True)
-
     # Lantern cage + ogee brass cap + baluster finial (target ~3.7 m)
     cap_top = add_lantern_cage(cb, 2.60, 0.64, 0.25, 0.35, BRASS)
     cb.cyl(0.045, 0.068, 0.05, 8, (0, 0, cap_top + 0.02), BRASS, slot="metal")
     cb.sphere(0.072, (0, 0, cap_top + 0.10), BRASS_BRIGHT, scale=(1.0, 1.0, 1.18), subdiv=1, slot="metal", smooth=True)
     cb.cyl(0.012, 0.036, 0.11, 6, (0, 0, cap_top + 0.21), BRASS_BRIGHT, slot="metal")
 
-    cb.finalize_and_export(os.path.join(OUT_DIR, "LAMP_L1_VILLAGE.glb"))
+    min_z = min(v.co.z for v in cb.bm.verts)
+    lamp_obj = cb.to_object("LAMP_L1_VILLAGE", ground_to_zero=True)
+
+    # Articulated hanging brass bell pivoted at the right-arm hook ring!
+    bx, bz_arm = 0.46, 2.52
+    bb = create_lamp_builder("Sway_Bell", seed=411)
+    bb.materials = list(cb.materials)
+    bb.mat_slots = dict(cb.mat_slots)
+    bb.torus(0.044, 0.014, 10, 5, (bx, 0, bz_arm - 0.05), IRON, rot=(math.pi * 0.5, 0, 0), slot="metal")
+    bb.torus(0.042, 0.014, 10, 5, (bx, 0, bz_arm - 0.11), BRASS, rot=(math.pi * 0.5, 0, math.pi * 0.5), slot="metal")
+    bb.cyl(0.072, 0.098, 0.08, 12, (bx, 0, bz_arm - 0.17), BRASS, slot="metal", smooth=True)
+    bb.cyl(0.098, 0.132, 0.16, 12, (bx, 0, bz_arm - 0.28), BRASS, slot="metal", smooth=True)
+    bb.cyl(0.132, 0.195, 0.09, 12, (bx, 0, bz_arm - 0.39), BRASS_BRIGHT, slot="metal", smooth=True)
+    bb.sphere(0.044, (bx, 0, bz_arm - 0.45), BRASS_BRIGHT, subdiv=1, slot="metal", smooth=True)
+    bb.shift_all(-bx, 0.0, -(bz_arm - 0.02))
+    bell_obj = bb.to_object("Sway_Bell", location=(bx, 0.0, bz_arm - 0.02 - min_z), parent=lamp_obj)
+
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        bell_obj,
+        "IdleSway",
+        {
+            "rotation_euler": [
+                (1, (0.0, 0.0, 0.0)),
+                (30, (0.04, 0.10, 0.0)),
+                (60, (-0.03, -0.10, 0.0)),
+                (90, (0.03, 0.07, 0.0)),
+                (121, (0.0, 0.0, 0.0)),
+            ]
+        },
+        interpolation="BEZIER",
+    )
+
+    bc.export_assembly(
+        lamp_obj,
+        [lamp_obj, bell_obj],
+        os.path.join(OUT_DIR, "LAMP_L1_VILLAGE.glb"),
+        export_animations=True,
+    )
 
 
 def build_l2_orchard() -> None:
@@ -414,11 +442,6 @@ def build_l2_orchard() -> None:
         add_scroll_arm(cb, sx, 2.48, 0.58, curl_tip=False)
         cb.cyl(0.012, 0.052, 0.16, 4, (sx * 0.65, 0, 2.48), IRON_LIGHT, rot=(0, sx * math.pi * 0.5, 0), slot="metal")
 
-    # Hanging sculpted golden-bronze apple charm (-X left arm)
-    cb.torus(0.038, 0.012, 8, 4, (-0.44, 0, 2.42), IRON, rot=(math.pi * 0.5, 0, 0), slot="metal")
-    cb.cyl(0.012, 0.012, 0.10, 5, (-0.44, 0, 2.34), IRON, slot="metal")
-    add_apple_shape(cb, (-0.44, 0, 2.20), 0.105, BRASS, slot="metal", stem_dir=-1.0)
-
     # Graceful spiraling vine stem + 14 curved teardrop leaves following the spiral!
     vine_pts = []
     n_pts = 28
@@ -439,7 +462,41 @@ def build_l2_orchard() -> None:
     cap_top = add_lantern_cage(cb, 2.54, 0.62, 0.24, 0.34, IRON_LIGHT, bulb_style="bulb", corner_spurs=True)
     add_apple_shape(cb, (0, 0, cap_top + 0.125), 0.145, BRASS_BRIGHT, slot="metal", stem_dir=1.0)
 
-    cb.finalize_and_export(os.path.join(OUT_DIR, "LAMP_L2_ORCHARD.glb"))
+    min_z = min(v.co.z for v in cb.bm.verts)
+    lamp_obj = cb.to_object("LAMP_L2_ORCHARD", ground_to_zero=True)
+
+    # Articulated hanging golden-bronze apple charm (-X left arm)
+    ab = create_lamp_builder("Sway_AppleCharm", seed=412)
+    ab.materials = list(cb.materials)
+    ab.mat_slots = dict(cb.mat_slots)
+    ab.torus(0.038, 0.012, 8, 4, (-0.44, 0, 2.42), IRON, rot=(math.pi * 0.5, 0, 0), slot="metal")
+    ab.cyl(0.012, 0.012, 0.10, 5, (-0.44, 0, 2.34), IRON, slot="metal")
+    add_apple_shape(ab, (-0.44, 0, 2.20), 0.105, BRASS, slot="metal", stem_dir=-1.0)
+    ab.shift_all(0.44, 0.0, -2.45)
+    charm_obj = ab.to_object("Sway_AppleCharm", location=(-0.44, 0.0, 2.45 - min_z), parent=lamp_obj)
+
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        charm_obj,
+        "IdleSway",
+        {
+            "rotation_euler": [
+                (1, (0.0, 0.0, 0.0)),
+                (30, (0.05, 0.14, 0.0)),
+                (60, (-0.04, -0.14, 0.0)),
+                (90, (0.03, 0.08, 0.0)),
+                (121, (0.0, 0.0, 0.0)),
+            ]
+        },
+        interpolation="BEZIER",
+    )
+
+    bc.export_assembly(
+        lamp_obj,
+        [lamp_obj, charm_obj],
+        os.path.join(OUT_DIR, "LAMP_L2_ORCHARD.glb"),
+        export_animations=True,
+    )
 
 
 def build_l3_marsh() -> None:
@@ -629,9 +686,6 @@ def build_l5_lighthouse() -> None:
     # Copper feed pipes wrapping around right base to spoked brass valve wheel (+X)
     cb.tube([(0.72, -0.34, 0.14), (0.86, -0.22, 0.18), (0.86, -0.22, 0.50), (0.68, -0.18, 0.50)], 0.036, 6, COPPER, slot="metal")
     cb.tube([(0.82, 0.04, 0.58), (0.64, 0.04, 0.58)], 0.032, 6, COPPER, slot="metal")
-    cb.torus(0.16, 0.022, 12, 5, (0.90, 0.04, 0.58), BRASS, rot=(0, math.pi * 0.5, 0), slot="metal")
-    for s in range(3):
-        cb.box((0.026, 0.30, 0.026), (0.90, 0.04, 0.58), BRASS, rot=(s * math.pi / 3.0, 0, 0), slot="metal")
 
     # ── Molded pedestal collar & 4 smooth S-curved cradle struts ──────────────
     cb.cyl(0.42, 0.52, 0.14, 12, (0, 0, 1.12), IRON_DARK, slot="metal")
@@ -663,36 +717,9 @@ def build_l5_lighthouse() -> None:
     rx_o, ry_o, rz_o = 0.72, 0.70, 0.82
     # Lower brass collar ring supporting glass lens
     cb.cyl(0.56, 0.40, 0.18, 14, (0, 0, 1.42), BRASS, slot="metal")
-    # Warm smooth glowing inner filament core (NO chunky white soccer ball!)
-    cb.sphere(0.32, (0, 0, lz - 0.04), GLOW_BASE, scale=(0.9, 0.9, 1.25), subdiv=2, slot="emissive", smooth=True)
-    # Smooth ovoid outer Fresnel glass housing
-    cb.sphere(1.0, (0, 0, lz), GLASS_CLEAR, scale=(rx_o, ry_o, rz_o), subdiv=2, slot="glass", smooth=True)
-
-    # Horizontal brass latitude Fresnel bands curving tightly along ovoid surface!
-    for z_frac in (-0.52, -0.22, 0.0, 0.22, 0.52):
-        rr = math.sqrt(max(0.05, 1.0 - z_frac * z_frac))
-        cb.torus(rr * (rx_o + 0.015), 0.028 if abs(z_frac) > 0.01 else 0.036, 14, 4, (0, 0, lz + z_frac * rz_o), BRASS, slot="metal")
-
-    # Vertical longitude meridian brass ribs conforming to the ovoid ellipse!
-    for rot_z in (0.0, math.pi * 0.5, math.pi * 0.25, math.pi * 0.75):
-        mer_pts = []
-        for i in range(11):
-            phi = -math.pi * 0.40 + (i / 10.0) * math.pi * 0.80
-            cr, sr = math.cos(phi), math.sin(phi)
-            mer_pts.append((math.cos(rot_z) * cr * (rx_o + 0.018), math.sin(rot_z) * cr * (ry_o + 0.018), lz + sr * (rz_o + 0.01)))
-        cb.tube(mer_pts, 0.026 if rot_z in (0.0, math.pi * 0.5) else 0.018, 4, BRASS, slot="metal")
-
-    # Front (-Y) and Back (+Y) concentric Fresnel bull's-eye rings HUGGING the exact ovoid surface!
-    for sy in (-1.0, 1.0):
-        for ring_r, thick in ((0.44, 0.032), (0.31, 0.020), (0.18, 0.016)):
-            # Project ring onto the ovoid surface Y coordinate so ZERO gap exists!
-            y_surf = math.sqrt(max(0.05, 1.0 - (ring_r / rx_o) ** 2)) * (ry_o + 0.022)
-            cb.torus(ring_r, thick, 14, 4, (0, sy * y_surf, lz), BRASS_BRIGHT, rot=(math.pi * 0.5, 0, 0), slot="metal")
-
     # ── Slotted brass/iron cylindrical ventilator crown & finial ──────────────
     cb.cyl(0.36, 0.48, 0.14, 14, (0, 0, 2.86), BRASS, slot="metal")
     cb.cyl(0.28, 0.34, 0.22, 12, (0, 0, 3.04), IRON_DARK, slot="metal")
-    # 8 vertical brass louvre bars ringing the slotted vent drum
     for i in range(8):
         a = i * math.pi * 0.25
         cb.box((0.032, 0.038, 0.22), (math.cos(a) * 0.31, math.sin(a) * 0.31, 3.04), BRASS, rot=(0, 0, a), slot="metal")
@@ -700,7 +727,59 @@ def build_l5_lighthouse() -> None:
     cb.cyl(0.08, 0.30, 0.18, 12, (0, 0, 3.27), IRON_LIGHT, slot="metal")
     cb.sphere(0.075, (0, 0, 3.40), BRASS_BRIGHT, scale=(1.0, 1.0, 1.15), subdiv=1, slot="metal", smooth=True)
 
-    cb.finalize_and_export(os.path.join(OUT_DIR, "LAMP_L5_LIGHTHOUSE.glb"))
+    # Extract Fresnel lens + valve wheel cleanly into articulated children!
+    min_z = min(v.co.z for v in cb.bm.verts)
+    base_obj = cb.to_object("LAMP_L5_LIGHTHOUSE", ground_to_zero=True)
+
+    vb = create_lamp_builder("Spin_ValveWheel", seed=415)
+    vb.materials = list(cb.materials)
+    vb.mat_slots = dict(cb.mat_slots)
+    vb.torus(0.16, 0.022, 12, 5, (0, 0, 0), BRASS, rot=(0, math.pi * 0.5, 0), slot="metal")
+    for s in range(3):
+        vb.box((0.026, 0.30, 0.026), (0, 0, 0), BRASS, rot=(s * math.pi / 3.0, 0, 0), slot="metal")
+    valve_obj = vb.to_object("Spin_ValveWheel", location=(0.90, 0.04, 0.58 - min_z), parent=base_obj)
+
+    fb = create_lamp_builder("Spin_FresnelLens", seed=416)
+    fb.materials = list(cb.materials)
+    fb.mat_slots = dict(cb.mat_slots)
+    fb.sphere(0.32, (0, 0, -0.04), GLOW_BASE, scale=(0.9, 0.9, 1.25), subdiv=2, slot="emissive", smooth=True)
+    fb.sphere(1.0, (0, 0, 0), GLASS_CLEAR, scale=(rx_o, ry_o, rz_o), subdiv=2, slot="glass", smooth=True)
+    for z_frac in (-0.52, -0.22, 0.0, 0.22, 0.52):
+        rr = math.sqrt(max(0.05, 1.0 - z_frac * z_frac))
+        fb.torus(rr * (rx_o + 0.015), 0.028 if abs(z_frac) > 0.01 else 0.036, 14, 4, (0, 0, z_frac * rz_o), BRASS, slot="metal")
+    for rot_z in (0.0, math.pi * 0.5, math.pi * 0.25, math.pi * 0.75):
+        mer_pts = []
+        for i in range(11):
+            phi = -math.pi * 0.40 + (i / 10.0) * math.pi * 0.80
+            cr, sr = math.cos(phi), math.sin(phi)
+            mer_pts.append((math.cos(rot_z) * cr * (rx_o + 0.018), math.sin(rot_z) * cr * (ry_o + 0.018), sr * (rz_o + 0.01)))
+        fb.tube(mer_pts, 0.026 if rot_z in (0.0, math.pi * 0.5) else 0.018, 4, BRASS, slot="metal")
+    for sy in (-1.0, 1.0):
+        for ring_r, thick in ((0.44, 0.032), (0.31, 0.020), (0.18, 0.016)):
+            y_surf = math.sqrt(max(0.05, 1.0 - (ring_r / rx_o) ** 2)) * (ry_o + 0.022)
+            fb.torus(ring_r, thick, 14, 4, (0, sy * y_surf, 0), BRASS_BRIGHT, rot=(math.pi * 0.5, 0, 0), slot="metal")
+    lens_obj = fb.to_object("Spin_FresnelLens", location=(0.0, 0.0, lz - min_z), parent=base_obj)
+
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        valve_obj,
+        "Operate",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (181, (math.pi * 2.0, 0.0, 0.0))]},
+        interpolation="LINEAR",
+    )
+    bc.add_nla_keyframes(
+        lens_obj,
+        "Operate",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (181, (0.0, 0.0, math.pi * 2.0))]},
+        interpolation="LINEAR",
+    )
+
+    bc.export_assembly(
+        base_obj,
+        [base_obj, valve_obj, lens_obj],
+        os.path.join(OUT_DIR, "LAMP_L5_LIGHTHOUSE.glb"),
+        export_animations=True,
+    )
 
 
 if __name__ == "__main__":

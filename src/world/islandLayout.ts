@@ -141,7 +141,7 @@ export interface InstancedClusterDef {
 }
 
 export const ISLAND_WORLD_HALF_SIZE = 70;
-export const ISLAND_GRID_SEGMENTS = 112;
+export const ISLAND_GRID_SEGMENTS = 96;
 export const WATER_LEVEL_Y = -0.35;
 export const DEEP_WATER_RESPAWN_Y = -1.05; // > 0.70 m below water surface
 export const FALL_RESPAWN_Y = -6.0;
@@ -340,7 +340,7 @@ export const ISLAND_ZONES: ZoneDef[] = [
     subtitle: 'Chapter 3 · Great Lamp L3',
     center: { x: 35, z: 5 },
     triggerRadius: 16,
-    safePoint: { x: 20.5, y: 0.72, z: 9.2 },
+    safePoint: { x: 18.6, y: 0.78, z: 9.7 },
     lampId: 'L3',
     barrier: {
       id: 'B4',
@@ -435,7 +435,7 @@ export const ISLAND_LAMPS: LampDef[] = [
     zoneId: 'orchard',
     assetId: 'LAMP_L2_ORCHARD',
     label: 'Orchard Vine Lamp (L2)',
-    position: { x: -29.8, y: 2.2, z: 4.8 },
+    position: { x: -28.4, y: 1.8, z: 5.6 },
     height: 3.8,
   },
   {
@@ -459,7 +459,7 @@ export const ISLAND_LAMPS: LampDef[] = [
     zoneId: 'lighthouse',
     assetId: 'LAMP_L5_LIGHTHOUSE',
     label: 'Lighthouse Fresnel Lamp (L5)',
-    position: { x: -9.4, y: 12.0, z: -40.8 },
+    position: { x: -8.6, y: 12.0, z: -41.6 },
     height: 4.0,
   },
 ];
@@ -510,59 +510,123 @@ function plateauHeight(
   return 1 - smoothstep(innerRadius, outerRadius, d);
 }
 
+/** Deterministic smooth 2D value noise for organic rolling hills & craggy bluffs. */
+function hash2(ix: number, iz: number): number {
+  const s = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+function valueNoise2D(x: number, z: number): number {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const a = hash2(ix, iz);
+  const b = hash2(ix + 1, iz);
+  const c = hash2(ix, iz + 1);
+  const d = hash2(ix + 1, iz + 1);
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+}
+
+export function fbm2D(x: number, z: number): number {
+  const n1 = valueNoise2D(x, z) * 2 - 1;
+  const n2 = valueNoise2D(x * 2.13 + 7.4, z * 2.13 - 3.1) * 2 - 1;
+  const n3 = valueNoise2D(x * 4.21 - 2.3, z * 4.21 + 5.7) * 2 - 1;
+  return n1 * 0.58 + n2 * 0.28 + n3 * 0.14;
+}
+
+/**
+ * Returns the exact coastal radius along any compass angle from island center.
+ * Used identically for terrain height, sea-cliff placement, and shoreline foam.
+ */
+export function sampleCoastRadius(angle: number): number {
+  return (
+    55.0 +
+    4.0 * Math.sin(angle * 3 + 0.55) +
+    2.6 * Math.cos(angle * 5 - 0.85) +
+    1.5 * Math.sin(angle * 7 + 1.1)
+  );
+}
+
 /**
  * Computes the deterministic terrain elevation at any world (x, z) point.
- * Used identically for visual geometry, physics trimesh, asset placement, and unit tests.
+ * Used identically for visual geometry, physics trimesh, asset placement, dressing, and unit tests.
  */
 export function sampleIslandHeight(x: number, z: number): number {
-  // Slightly organic coastline around ~56-60 m radius.
   const angle = Math.atan2(z, x);
-  const coastRadius = 55.5 + 3.2 * Math.sin(angle * 3 + 0.6) + 2.2 * Math.cos(angle * 5 - 0.8);
+  const coastRadius = sampleCoastRadius(angle);
   const distCenter = Math.hypot(x, z);
 
-  // Island base silhouette dropping cleanly below ocean level outside the coast.
-  let h = -3.4 + 4.9 * (1 - smoothstep(coastRadius - 9, coastRadius + 5, distCenter));
+  // Steep faceted coastal bluff drop-off plunging cleanly below sea level
+  // (gentle sandy coves strictly around the southern Dock harbor & eastern Marsh beach)
+  const dockCoveAngle = Math.exp(-Math.pow(angle - Math.PI * 0.5, 2) / 0.22);
+  const marshShoreAngle = Math.exp(-Math.pow(angle - 0.08, 2) / 0.16);
+  const cliffSharpness = Math.max(0.32, 1.0 - 0.55 * Math.max(dockCoveAngle, marshShoreAngle));
+  const dropStart = coastRadius - 7.5 * (1.25 - cliffSharpness * 0.65);
+  const dropEnd = coastRadius + 3.2 * (1.3 - cliffSharpness * 0.5);
+  const landMask = 1 - smoothstep(dropStart, dropEnd, distCenter);
 
-  // Village Square plateau (+1.6 m)
-  const villageFlat = plateauHeight(x, z, 0, 25, 11.5, 19);
+  // Rolling interior meadow & headland undulations (never dead flat!)
+  const interiorMask = smoothstep(0.15, 0.72, landMask);
+  const rollingHills = fbm2D(x * 0.055, z * 0.055) * 1.45 * interiorMask;
+  const microFacet = fbm2D(x * 0.16 + 11.2, z * 0.16 - 4.8) * 0.34 * interiorMask;
+  let h = -3.8 + 5.95 * landMask + rollingHills + microFacet;
+
+  // Dramatic outer headland ridges framing the island silhouette
+  h += 3.2 * gaussianBump(x, z, -44, -26, 7.8); // NW rocky bluff behind Windmill
+  h += 2.6 * gaussianBump(x, z, 44, -21, 7.2); // NE bluff behind Chapel
+  h += 2.2 * gaussianBump(x, z, -24, 34, 8.2); // SW grassy headland
+  h += 1.9 * gaussianBump(x, z, 22, 30, 7.0); // SE bluff above Dock cove
+  h += 1.4 * gaussianBump(x, z, -8, -16, 7.5); // Central pine ridge overlooking pond
+
+  // Village Square plateau (+1.6 m, wide enough to seat all 3 cottages & bakery completely flat)
+  const villageFlat = plateauHeight(x, z, 0, 26.5, 13.5, 20.5);
   h = h * (1 - villageFlat) + 1.6 * villageFlat;
 
   // Dock southern cove cut (shallow beach leading out to pier)
-  const dockCove = plateauHeight(x, z, 0, 50, 7, 13);
-  h = h * (1 - dockCove) + -1.2 * dockCove;
+  const dockCove = plateauHeight(x, z, 0, 50, 7.2, 13.5);
+  h = h * (1 - dockCove) + -1.25 * dockCove;
 
-  // Orchard flat terrace (+1.8 m)
-  const orchardFlat = plateauHeight(x, z, -35, 2, 11, 20);
-  h = h * (1 - orchardFlat) + 1.8 * orchardFlat;
+  // Orchard terrace (+1.8 m with subtle grassy swell outside tree trunks)
+  const orchardFlat = plateauHeight(x, z, -35, 2, 12.0, 20.5);
+  const orchardSwell = fbm2D(x * 0.11, z * 0.11) * 0.2 * (1 - plateauHeight(x, z, -35, 2, 4, 10));
+  h = h * (1 - orchardFlat) + (1.8 + orchardSwell) * orchardFlat;
 
-  // Windmill rise (+4.6 m)
-  const millRise = plateauHeight(x, z, -38.5, -3.5, 5.5, 12.5);
+  // Windmill rocky knoll (+4.6 m wide flat pad covering windmill + hand crank!)
+  const millRise = plateauHeight(x, z, -38.0, -3.2, 6.2, 11.8);
   if (millRise > 0.001) {
     h = h * (1 - millRise) + 4.6 * millRise;
   }
 
-  // Marsh basin (-1.3 m deep water pockets framed by low grassy banks)
+  // Marsh basin (-1.35 m deep water pockets framed by sculpted mossy banks)
   const marshBasin = plateauHeight(x, z, 34.5, 2.5, 10.5, 17.5);
   if (marshBasin > 0.001) {
-    const pocket = -1.35 + 0.45 * Math.sin(x * 0.35) * Math.cos(z * 0.35);
+    const pocket = -1.35 + 0.52 * Math.sin(x * 0.34) * Math.cos(z * 0.32);
     h = h * (1 - marshBasin) + pocket * marshBasin;
   }
 
-  // Central scenic pond (-1.2 m)
-  const pond = plateauHeight(x, z, 1.5, -4.5, 4.8, 8.8);
+  // Central scenic pond (-1.25 m tucked inside grassy banks)
+  const pond = plateauHeight(x, z, 1.5, -4.5, 4.8, 9.2);
   h = h * (1 - pond) + -1.25 * pond;
 
-  // Chapel ruins raised stone terrace (+4.8 m)
-  const chapelPlateau = plateauHeight(x, z, 28, -30, 10.5, 19);
+  // Chapel ruins raised stone cliff terrace (+4.8 m flat courtyard covering ruins, 3 mirrors & L4!)
+  const chapelPlateau = plateauHeight(x, z, 28, -29.0, 11.8, 18.2);
   h = h * (1 - chapelPlateau) + 4.8 * chapelPlateau;
 
-  // Lighthouse Hill (+12.0 m dramatic rocky peak)
-  const lhPlateau = plateauHeight(x, z, -5, -45, 8.2, 22);
+  // Lighthouse Hill (+12.0 m dramatic sea-stack crag with wide flat summit!)
+  const lhPlateau = plateauHeight(x, z, -5, -45, 9.6, 19.2);
   h = h * (1 - lhPlateau) + 12.0 * lhPlateau;
-
-  // Subtle decorative perimeter hills so silhouette feels natural.
-  h += 1.6 * gaussianBump(x, z, -44, -26, 7);
-  h += 1.3 * gaussianBump(x, z, 44, -20, 6);
+  // Angular cliff ribs strictly OUTSIDE the walkable summit rim (never poking into tower/fences!)
+  const lhCliffDist = Math.hypot(x + 5, z + 45);
+  if (lhCliffDist > 11.4 && distCenter > 47) {
+    const lhCliffFace = plateauHeight(x, z, -9.5, -54.5, 3.0, 9.5);
+    if (lhCliffFace > 0.001) {
+      const rib = Math.max(0, fbm2D(x * 0.25, z * 0.25)) * 1.4;
+      h += rib * lhCliffFace;
+    }
+  }
 
   // Smoothly grade main paths, return spine, and shortcuts onto their exact splines.
   for (const path of ISLAND_PATHS) {
@@ -579,12 +643,32 @@ export function sampleIslandHeight(x: number, z: number): number {
         bestY = a.y + (b.y - a.y) * t;
       }
     }
-    const halfW = path.width * 0.5 + 0.6;
-    const blend = 1 - smoothstep(halfW, halfW + 2.4, bestDist);
+    const halfW = path.width * 0.5 + 0.65;
+    const blend = 1 - smoothstep(halfW, halfW + 2.35, bestDist);
     if (blend > 0.001) {
       h = h * (1 - blend) + bestY * blend;
     }
   }
+
+  // Final stamp of dead-flat building pads AFTER path blending so hero structures,
+  // lamps, mirrors, and cranks NEVER overhang or float above sloped ground!
+  const wmPad = plateauHeight(x, z, -38.0, -3.2, 5.2, 8.2);
+  if (wmPad > 0.001) h = h * (1 - wmPad) + 4.6 * wmPad;
+
+  const lhPad = plateauHeight(x, z, -5.0, -45.0, 8.4, 11.4);
+  if (lhPad > 0.001) h = h * (1 - lhPad) + 12.0 * lhPad;
+
+  const chapelPad = plateauHeight(x, z, 28.0, -28.6, 8.6, 11.6);
+  if (chapelPad > 0.001) h = h * (1 - chapelPad) + 4.8 * chapelPad;
+
+  const shedPad = plateauHeight(x, z, -24.5, -2.0, 3.0, 5.2);
+  if (shedPad > 0.001) h = h * (1 - shedPad) + 1.85 * shedPad;
+
+  const cottage2Pad = plateauHeight(x, z, -7.5, 32.0, 4.0, 6.2);
+  if (cottage2Pad > 0.001) h = h * (1 - cottage2Pad) + 1.6 * cottage2Pad;
+
+  const cottage3Pad = plateauHeight(x, z, 5.0, 33.8, 3.8, 6.0);
+  if (cottage3Pad > 0.001) h = h * (1 - cottage3Pad) + 1.6 * cottage3Pad;
 
   return h;
 }
@@ -677,11 +761,11 @@ export const ISLAND_STRUCTURES: StructureDef[] = [
     zoneId: 'dock',
     kind: 'rowboat',
     position: { x: -3.8, y: -0.05, z: 55.6 },
-    size: { x: 1.4, y: 0.7, z: 3.6 },
+    size: { x: 1.9, y: 1.35, z: 3.7 },
     yawRad: -0.25,
     color: 0x5c7c94,
     safeSurface: false,
-    solid: false,
+    solid: true,
   },
 
   // Zone 2: Village Square
@@ -764,7 +848,7 @@ export const ISLAND_STRUCTURES: StructureDef[] = [
     assetId: 'PROP_WINDMILL_CRANK',
     zoneId: 'orchard',
     kind: 'windmill-crank',
-    position: { x: -33.2, y: 4.35, z: -1.8 },
+    position: { x: -34.8, y: 4.6, z: -1.6 },
     size: { x: 1.3, y: 1.4, z: 1.0 },
     yawRad: 0.5,
     color: 0x5c646c,
@@ -776,7 +860,7 @@ export const ISLAND_STRUCTURES: StructureDef[] = [
     assetId: 'BLD_ORCHARD_SHED',
     zoneId: 'orchard',
     kind: 'orchard-shed',
-    position: { x: -24.5, y: 2.0, z: -2.0 },
+    position: { x: -24.5, y: 1.85, z: -2.0 },
     size: { x: 4.2, y: 3.4, z: 3.6 },
     yawRad: -0.2,
     color: 0x8a6d4e,
@@ -948,11 +1032,11 @@ export function buildInstancedClusters(): InstancedClusterDef[] {
     });
   }
 
-  // Marsh reeds/tufts around pond & marsh edges.
+  // Marsh reeds/tufts around pond & marsh edges (budget-tuned for <300k total tris).
   const reedInstances: InstanceTransform[] = [];
-  for (let i = 0; i < 42; i += 1) {
+  for (let i = 0; i < 20; i += 1) {
     const a = rng() * Math.PI * 2;
-    const isPond = i < 14;
+    const isPond = i < 7;
     const cx = isPond ? 1.5 : 35;
     const cz = isPond ? -4.5 : 3.5;
     const rad = isPond ? 4.8 + rng() * 3.0 : 8.5 + rng() * 7.5;
@@ -970,8 +1054,8 @@ export function buildInstancedClusters(): InstancedClusterDef[] {
 
   // Natural perimeter pines (framing boundaries without invisible walls).
   const pineInstances: InstanceTransform[] = [];
-  for (let i = 0; i < 75; i += 1) {
-    const a = (i / 75) * Math.PI * 2 + (rng() - 0.5) * 0.08;
+  for (let i = 0; i < 42; i += 1) {
+    const a = (i / 42) * Math.PI * 2 + (rng() - 0.5) * 0.08;
     const r = 39 + rng() * 14;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
@@ -993,8 +1077,8 @@ export function buildInstancedClusters(): InstancedClusterDef[] {
 
   // Scattered cliff & shoreline boulders (natural boundaries + landmark framing).
   const rockInstances: InstanceTransform[] = [];
-  for (let i = 0; i < 64; i += 1) {
-    const a = (i / 64) * Math.PI * 2 + (rng() - 0.5) * 0.05;
+  for (let i = 0; i < 24; i += 1) {
+    const a = (i / 24) * Math.PI * 2 + (rng() - 0.5) * 0.05;
     const r = 46 + rng() * 12;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
@@ -1009,19 +1093,25 @@ export function buildInstancedClusters(): InstancedClusterDef[] {
     });
   }
 
-  // Wooden guard fences on Lighthouse plateau rim and Village/Orchard corners.
+  // Wooden guard fences on flat Lighthouse summit rim (never floating off slopes or crossing trails!)
   const fenceInstances: InstanceTransform[] = [];
-  const lhRadius = 9.2;
+  const lhRadius = 8.4;
   const lhSegments = 14;
   for (let i = 0; i < lhSegments; i += 1) {
     const a = (i / lhSegments) * Math.PI * 2;
     const x = -5 + Math.cos(a) * lhRadius;
     const z = -45 + Math.sin(a) * lhRadius;
-    // Leave south-west gap open for the winding stair trail entry.
-    if (distanceToNearestPath(x, z) < 2.2) continue;
+    const rotY = -a + Math.PI * 0.5;
+    if (distanceToNearestPath(x, z) < 2.6) continue;
+    const cy = sampleIslandHeight(x, z);
+    const dx = Math.cos(rotY) * 1.15;
+    const dz = -Math.sin(rotY) * 1.15;
+    const hA = sampleIslandHeight(x - dx, z - dz);
+    const hB = sampleIslandHeight(x + dx, z + dz);
+    if (Math.abs(hA - hB) > 0.2 || Math.abs(cy - 12.0) > 0.25) continue;
     fenceInstances.push({
-      position: { x, y: sampleIslandHeight(x, z), z },
-      rotationY: -a + Math.PI * 0.5,
+      position: { x, y: Math.min(cy, hA, hB) - 0.06, z },
+      rotationY: rotY,
       scale: 1,
     });
   }

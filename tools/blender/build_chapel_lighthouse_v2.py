@@ -88,6 +88,11 @@ def build_chapel_ruins_v2() -> None:
         bpy.ops.object.convert(target="MESH")
         tmp_bm = bmesh.new()
         tmp_bm.from_mesh(tmp_obj.data)
+        # Blender 2D Curve->Mesh leaves caps disconnected from extruded sides, causing
+        # recalc_face_normals to flip inner walls backwards (see-through back-face culling!).
+        # Weld vertices + recalculate outward normals so every wall is 100% solid & manifold!
+        bmesh.ops.remove_doubles(tmp_bm, verts=tmp_bm.verts, dist=0.002)
+        bmesh.ops.recalc_face_normals(tmp_bm, faces=tmp_bm.faces)
         if side_rotate:
             mat = Matrix.Translation((x_pos, 0.0, 0.0)) @ Matrix.Rotation(math.pi * 0.5, 4, "X") @ Matrix.Rotation(math.pi * 0.5, 4, "Y")
         else:
@@ -164,19 +169,29 @@ def build_chapel_ruins_v2() -> None:
 
     # Rear jagged ruined gable wall (+Y back) with coursed ashlar, stepped capstones & rose window!
     by = d * 0.5 - 0.42
+    rear_profile = [
+        (-4.2, 4.45), (-3.4, 5.0), (-2.3, 5.9), (-1.1, 7.1), (0.0, 8.05),
+        (0.9, 7.6), (2.2, 6.2), (3.1, 5.3), (4.2, 4.9),
+    ]
+    def rear_roof_z(cx: float) -> float:
+        for i in range(len(rear_profile) - 1):
+            x0, z0 = rear_profile[i]
+            x1, z1 = rear_profile[i + 1]
+            if x0 <= cx <= x1:
+                t = (cx - x0) / max(1e-5, x1 - x0)
+                return z0 + (z1 - z0) * t
+        return 4.45
+
     build_wall(
-        [
-            (-4.2, 0.35), (4.2, 0.35), (4.2, 4.9), (3.1, 5.3), (2.2, 6.2),
-            (0.9, 7.6), (0.0, 8.05), (-1.1, 7.1), (-2.3, 5.9), (-3.4, 5.0), (-4.2, 4.45),
-        ],
+        [(-4.2, 0.35), (4.2, 0.35)] + list(reversed(rear_profile)),
         [circle_poly(0.0, 5.45, 0.86, 16)],
         by,
         0.92,
     )
     cb.torus(0.94, 0.16, 16, 6, (0, by + 0.38, 5.45), STONES[0], rot=(math.pi * 0.5, 0, 0))
     cb.torus(0.94, 0.14, 16, 6, (0, by - 0.38, 5.45), STONES[2], rot=(math.pi * 0.5, 0, 0))
-    add_ashlar_grid(-3.8, 3.8, 0.48, 7.3, by + 0.46, False, lambda cx, z: z > 4.65 + (1.0 - abs(cx) / 4.2) * 3.05 or math.hypot(cx, z - 5.45) < 1.28)
-    add_ashlar_grid(-3.6, 3.6, 0.48, 6.5, by - 0.46, False, lambda cx, z: z > 4.6 + (1.0 - abs(cx) / 4.2) * 3.0 or math.hypot(cx, z - 5.45) < 1.28)
+    add_ashlar_grid(-3.8, 3.8, 0.48, 7.3, by + 0.46, False, lambda cx, z: z > rear_roof_z(cx) - 0.45 or math.hypot(cx, z - 5.45) < 1.28)
+    add_ashlar_grid(-3.6, 3.6, 0.48, 6.5, by - 0.46, False, lambda cx, z: z > rear_roof_z(cx) - 0.45 or math.hypot(cx, z - 5.45) < 1.28)
     for cx, cz in [(-3.6, 4.75), (-2.6, 5.6), (-1.5, 6.65), (-0.5, 7.55), (0.35, 8.05), (1.35, 7.2), (2.35, 6.05), (3.35, 5.25)]:
         cb.box((0.92, 0.98, 0.44), (cx, by, cz), cb.rng.choice(STONES), bevel=0.05)
 
@@ -276,26 +291,23 @@ def build_lighthouse_v2() -> None:
     cb.cyl(2.06, 2.08, 0.16, 24, (0, 0, 10.12), SLATE_TEAL, slot="painted")
     cb.cyl(1.82, 2.02, 2.85, 24, (0, 0, 11.58), CREAM, jitter=0.018, smooth=True)
 
-    # Elaborate classical pedimented doorway (-Y front) with pilasters, cornice, wall lantern & 3 steps!
-    cb.box((1.95, 0.65, 2.55), (0, -2.55, 1.65), STONES[0], bevel=0.04)
+    # Elaborate classical pedimented doorway (-Y front) pushed cleanly past plinth cylinder!
+    cb.box((1.95, 0.72, 2.55), (0, -2.62, 1.65), STONES[0], bevel=0.04)
     for sx in (-0.82, 0.82):
-        cb.box((0.28, 0.34, 2.28), (sx, -2.84, 1.52), STONES[2], bevel=0.03)
-        cb.box((0.36, 0.4, 0.2), (sx, -2.85, 2.66), STONES[0], bevel=0.03)
-    cb.box((2.24, 0.78, 0.22), (0, -2.6, 2.84), STONES[2], bevel=0.03)
-    cb.prism_xz([(-1.18, 2.94), (1.18, 2.94), (0.0, 3.62)], 0.8, -2.6, STONES[0])
-    for pi in range(4):
-        cb.box((0.27, 0.16, 2.06), (-0.42 + pi * 0.28, -2.82, 1.38), TIMBER if pi % 2 == 0 else TIMBER_LIGHT, bevel=0.01)
-    for hz in (1.92, 0.92):
-        cb.box((0.68, 0.05, 0.08), (-0.18, -2.92, hz), IRON, slot="metal")
-    cb.sphere(0.055, (0.36, -2.94, 1.36), COPPER, slot="metal")
+        cb.box((0.28, 0.36, 2.28), (sx, -2.92, 1.52), STONES[2], bevel=0.03)
+        cb.box((0.36, 0.42, 0.2), (sx, -2.93, 2.66), STONES[0], bevel=0.03)
+    cb.box((2.24, 0.84, 0.22), (0, -2.66, 2.84), STONES[2], bevel=0.03)
+    cb.prism_xz([(-1.18, 2.94), (1.18, 2.94), (0.0, 3.62)], 0.86, -2.66, STONES[0])
+    # Dark interior doorway backing set cleanly behind hinged door (zero Z-fighting!)
+    cb.box((1.16, 0.06, 2.08), (0, -2.78, 1.38), 0x1D2226)
     # Small warm exterior wall lantern beside front door
-    cb.box((0.32, 0.06, 0.06), (1.15, -2.86, 2.22), IRON, slot="metal")
-    cb.cyl(0.095, 0.07, 0.22, 6, (1.26, -2.88, 2.0), GLOW, slot="emissive")
-    cb.cyl(0.02, 0.14, 0.1, 6, (1.26, -2.88, 2.14), IRON, slot="metal")
+    cb.box((0.32, 0.06, 0.06), (1.15, -2.92, 2.22), IRON, slot="metal")
+    cb.cyl(0.095, 0.07, 0.22, 6, (1.26, -2.94, 2.0), GLOW, slot="emissive")
+    cb.cyl(0.02, 0.14, 0.1, 6, (1.26, -2.94, 2.14), IRON, slot="metal")
     # 3 graduated stone entry steps
-    cb.box((2.15, 0.98, 0.2), (0, -3.02, 0.1), STONES[0], bevel=0.03)
-    cb.box((1.92, 0.72, 0.22), (0, -2.9, 0.29), STONES[2], bevel=0.03)
-    cb.box((1.7, 0.48, 0.2), (0, -2.8, 0.46), STONES[0], bevel=0.03)
+    cb.box((2.15, 0.98, 0.2), (0, -3.14, 0.1), STONES[0], bevel=0.03)
+    cb.box((1.92, 0.72, 0.22), (0, -3.02, 0.29), STONES[2], bevel=0.03)
+    cb.box((1.7, 0.48, 0.2), (0, -2.92, 0.46), STONES[0], bevel=0.03)
 
     # Detailed 4-pane recessed windows with corbeled sills & projecting lintels!
     for wx, wy, wz, rz in [
@@ -331,7 +343,7 @@ def build_lighthouse_v2() -> None:
         if i % 2 == 0:
             cb.sphere(0.068, (math.cos(a) * 2.54, math.sin(a) * 2.54, 14.44), SLATE_TEAL, slot="metal")
 
-    # Crystal-clear glazed lantern room revealing glowing stepped brass Fresnel lens inside!
+    # Crystal-clear glazed lantern room revealing rotating Fresnel lens assembly inside!
     cb.add_mat(
         "glass",
         bc.create_vertex_color_material("BLD_LIGHTHOUSE_Glass", 0.1, 0.18, alpha=0.28),
@@ -339,9 +351,6 @@ def build_lighthouse_v2() -> None:
     cb.cyl(1.46, 1.54, 0.46, 16, (0, 0, 13.82), SLATE_TEAL, slot="painted")
     cb.cyl(1.32, 1.32, 1.76, 16, (0, 0, 14.9), GLASS_BRIGHT, slot="glass", jitter=0.015)
     cb.cyl(0.54, 0.6, 0.62, 10, (0, 0, 14.5), STONES[0])
-    cb.sphere(0.5, (0, 0, 15.05), GLOW, subdiv=1, slot="emissive")
-    cb.torus(0.54, 0.045, 12, 5, (0, 0, 15.05), COPPER, slot="metal")
-    cb.torus(0.54, 0.045, 12, 5, (0, 0, 15.05), COPPER, rot=(math.pi * 0.5, 0, 0), slot="metal")
     for i in range(8):
         a = (i / 8.0) * math.pi * 2.0
         cb.box((0.095, 0.095, 1.84), (math.cos(a) * 1.34, math.sin(a) * 1.34, 14.9), SLATE_TEAL, rot=(0, 0, a), slot="metal")
@@ -357,7 +366,57 @@ def build_lighthouse_v2() -> None:
     cb.sphere(0.24, (0, 0, 17.4), COPPER, subdiv=1, slot="metal")
     cb.cyl(0.026, 0.075, 1.1, 6, (0, 0, 18.02), COPPER_DARK, slot="metal")
 
-    cb.finalize_and_export(os.path.join(OUT_DIR, "BLD_LIGHTHOUSE.glb"))
+    min_z = min(v.co.z for v in cb.bm.verts)
+    lh_obj = cb.to_object("BLD_LIGHTHOUSE", ground_to_zero=True)
+
+    # Articulated spinning Fresnel lens assembly inside the lantern room!
+    fb = bc.CraftBuilder("Spin_FresnelLens", seed=318)
+    fb.sphere(0.46, (0, 0, 0), GLOW, subdiv=1, slot="emissive")
+    fb.torus(0.54, 0.045, 12, 5, (0, 0, 0), COPPER, slot="metal")
+    fb.torus(0.54, 0.045, 12, 5, (0, 0, 0), COPPER, rot=(math.pi * 0.5, 0, 0), slot="metal")
+    # Directional brass bull's-eye ring hoods on -Y/+Y so rotation reads clearly from outside!
+    for sy in (-1.0, 1.0):
+        fb.torus(0.32, 0.036, 12, 4, (0, sy * 0.44, 0), COPPER, rot=(math.pi * 0.5, 0, 0), slot="metal")
+        fb.cyl(0.26, 0.32, 0.10, 10, (0, sy * 0.46, 0), GLOW, rot=(math.pi * 0.5, 0, 0), slot="emissive")
+    fresnel_obj = fb.to_object("Spin_FresnelLens", location=(0.0, 0.0, 15.05 - min_z), parent=lh_obj)
+
+    # Articulated wooden plank front door hinged at left jamb (-0.56, -2.98, 1.38) — completely clear of granite plinth!
+    db = bc.CraftBuilder("Door_Front", seed=319)
+    for pi in range(4):
+        db.box((0.27, 0.16, 2.06), (-0.42 + pi * 0.28, -2.98, 1.38), TIMBER if pi % 2 == 0 else TIMBER_LIGHT, bevel=0.01)
+    for hz in (1.92, 0.92):
+        db.box((0.68, 0.05, 0.08), (-0.18, -3.08, hz), IRON, slot="metal")
+    db.sphere(0.055, (0.36, -3.10, 1.36), COPPER, slot="metal")
+    db.shift_all(0.56, 2.98, -1.38)
+    door_obj = db.to_object("Door_Front", location=(-0.56, -2.98, 1.38 - min_z), parent=lh_obj)
+
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        fresnel_obj,
+        "BeaconSpin",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (181, (0.0, 0.0, math.pi * 2.0))]},
+        interpolation="LINEAR",
+    )
+    bc.add_nla_keyframes(
+        door_obj,
+        "DoorOpen",
+        {
+            "rotation_euler": [
+                (1, (0.0, 0.0, 0.0)),
+                (35, (0.0, 0.0, -1.45)),
+                (85, (0.0, 0.0, -1.45)),
+                (120, (0.0, 0.0, 0.0)),
+            ]
+        },
+        interpolation="BEZIER",
+    )
+
+    bc.export_assembly(
+        lh_obj,
+        [lh_obj, fresnel_obj, door_obj],
+        os.path.join(OUT_DIR, "BLD_LIGHTHOUSE.glb"),
+        export_animations=True,
+    )
 
 
 if __name__ == "__main__":

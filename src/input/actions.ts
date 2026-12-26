@@ -23,9 +23,20 @@ export interface InputSnapshot {
   pointerLocked: boolean;
 }
 
+export interface FreeCamInputSnapshot {
+  moveX: number;
+  moveY: number;
+  moveUp: number;
+  fast: boolean;
+  lookDeltaX: number;
+  lookDeltaY: number;
+  zoomDelta: number;
+}
+
 export interface InputEventMap {
   toggleDebug: undefined;
   toggleMap: undefined;
+  toggleFreeCam: undefined;
   teleportZone: number;
   pointerLockChanged: boolean;
   userPlayRequested: undefined;

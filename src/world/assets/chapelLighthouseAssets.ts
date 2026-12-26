@@ -308,11 +308,27 @@ export function buildKeeperCottage(ab: AssetBuilder, root: THREE.Group): void {
   const timber = ab.mat(PALETTE.timber, 0.88);
   const skirt = 1.6;
 
+  // Detailed Keeper's Cottage matching Lighthouse_hill_game_environment_f7410a26.png
   ab.box(root, 4.3, 0.55 + skirt, 4.8, stone, 0, (0.55 - skirt) * 0.5, 0);
   ab.box(root, 4.0, 2.5, 4.5, plaster, 0, 1.7, 0);
+  // Half-timbered corner posts & mid wall band
+  for (const sx of [-1.96, 1.96]) {
+    for (const sz of [-2.22, 2.22]) {
+      ab.box(root, 0.22, 2.55, 0.22, timber, sx, 1.72, sz);
+    }
+  }
+  ab.box(root, 4.18, 0.16, 4.68, timber, 0, 0.62, 0);
+  ab.box(root, 4.18, 0.16, 4.68, timber, 0, 2.9, 0);
   ab.gableRoof(root, 4.0, 4.5, 1.75, 2.95, slate, plaster, timber, 0.45);
   ab.box(root, 0.72, 2.1, 0.72, stone, 1.1, 4.15, -1.0);
-  ab.box(root, 0.75, 0.85, 0.12, ab.mat(PALETTE.glassDark, 0.3, 0.3), 0, 1.85, 2.28);
+  ab.box(root, 0.9, 0.18, 0.9, timber, 1.1, 5.2, -1.0);
+  // Warm mullioned front window with sill & lintel
+  const winGlow = ab.emissiveMat(0xffd27a, 0xffa83c, 0.55);
+  ab.box(root, 1.02, 1.1, 0.16, timber, 0, 1.85, 2.25);
+  ab.box(root, 0.76, 0.84, 0.1, winGlow, 0, 1.85, 2.31);
+  ab.box(root, 0.08, 0.84, 0.14, timber, 0, 1.85, 2.34);
+  ab.box(root, 0.78, 0.08, 0.14, timber, 0, 1.85, 2.34);
+  ab.box(root, 1.16, 0.12, 0.28, stone, 0, 1.28, 2.3);
 }
 
 /**

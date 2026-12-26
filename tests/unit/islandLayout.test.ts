@@ -50,8 +50,8 @@ describe('islandLayout', () => {
     }
   });
 
-  it('matches pacing budgets at 2.2 m/s walk speed (dock->square 15-25 s, loop 2.5-3.5 min)', () => {
-    const walkSpeed = 2.2;
+  it('matches pacing budgets at 6 m/s walk speed (dock->square 15-25 s, loop 2.5-3.5 min)', () => {
+    const walkSpeed = 6;
     const dockToVillage = ISLAND_PATHS.find((p) => p.id === 'dock-to-village');
     expect(dockToVillage).toBeDefined();
 

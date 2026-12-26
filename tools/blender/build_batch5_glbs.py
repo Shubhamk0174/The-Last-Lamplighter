@@ -316,26 +316,33 @@ def build_windmill_crank() -> None:
     # Center iron bearing hub linking the X axle to the Y flywheel/gear shaft
     cb.box((0.15, 0.48, 0.14), (0.0, 0.0, 0.86), IRON_DARK, slot="metal")
     # Lower rear iron bearing cross-bar carrying the lower meshed gear
-    cb.box((0.72, 0.055, 0.065), (0.0, 0.10, 0.54), IRON_DARK, slot="metal")
-    cb.cyl(0.028, 0.028, 0.24, 8, (0.0, 0.16, 0.54), IRON, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
+    cb.box((0.72, 0.055, 0.065), (0.0, 0.10, 0.51), IRON_DARK, slot="metal")
+    cb.cyl(0.028, 0.028, 0.24, 8, (0.0, 0.16, 0.51), IRON, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
 
-    # Right-side hand crank arm + turned wooden handle (extends right +X!)
-    cb.box((0.036, 0.06, 0.24), (0.50, 0.0, 0.75), IRON, slot="metal")
-    cb.cyl(0.036, 0.036, 0.045, 8, (0.50, 0.0, 0.86), IRON_BLUE, rot=(0.0, math.pi * 0.5, 0.0), slot="metal")
-    cb.cyl(0.026, 0.026, 0.045, 8, (0.50, 0.0, 0.64), IRON_DARK, rot=(0.0, math.pi * 0.5, 0.0), slot="metal")
-    add_turned_handle(cb, (0.51, 0.0, 0.64), "X+", 0.17, WOOD_WARM, IRON)
+    min_z = min(v.co.z for v in cb.bm.verts)
+    base_obj = cb.to_object("PROP_WINDMILL_CRANK", ground_to_zero=True)
 
-    # Large spoked S-curved iron flywheel on the FRONT (-Y = -0.22) centered at Z = 0.88
+    metal_mat = cb.materials[cb.mat_slots["metal"]]
+    matte_mat = cb.materials[cb.mat_slots["matte"]]
+
+    # 1. Right-side hand crank arm + turned wooden handle (rotates on Blender X -> glTF X)
+    hc = make_builder("Spin_HandCrank", seed=521, slots=[("matte", matte_mat), ("metal", metal_mat)])
+    hc.box((0.036, 0.06, 0.24), (0.50, 0.0, 0.75), IRON, slot="metal")
+    hc.cyl(0.036, 0.036, 0.045, 8, (0.50, 0.0, 0.86), IRON_BLUE, rot=(0.0, math.pi * 0.5, 0.0), slot="metal")
+    hc.cyl(0.026, 0.026, 0.045, 8, (0.50, 0.0, 0.64), IRON_DARK, rot=(0.0, math.pi * 0.5, 0.0), slot="metal")
+    add_turned_handle(hc, (0.51, 0.0, 0.64), "X+", 0.17, WOOD_WARM, IRON)
+    hc.shift_all(-0.50, 0.0, -0.86)
+    crank_obj = hc.to_object("Spin_HandCrank", location=(0.50, 0.0, 0.86 - min_z), parent=base_obj)
+
+    # 2. Large spoked S-curved iron flywheel on FRONT (-Y = -0.22, rotates on Blender Y -> glTF Z)
     wheel_r = 0.46
     wheel_y = -0.22
     wheel_z = 0.88
-    cb.cyl(0.035, 0.035, 0.14, 8, (0.0, -0.17, wheel_z), IRON_BLUE, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
-    cb.torus(wheel_r, 0.046, 20, 5, (0.0, wheel_y, wheel_z), IRON_BLUE, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
-    # Heavy central flywheel hub + bolt nut
-    cb.cyl(0.095, 0.095, 0.09, 10, (0.0, wheel_y, wheel_z), IRON_BLUE, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
-    cb.cyl(0.056, 0.056, 0.12, 6, (0.0, wheel_y - 0.01, wheel_z), IRON_DARK, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
-
-    # 6 sinuous twist-free S-curved cast-iron spokes
+    fw = make_builder("Spin_Flywheel", seed=522, slots=[("matte", matte_mat), ("metal", metal_mat)])
+    fw.cyl(0.035, 0.035, 0.14, 8, (0.0, -0.17, wheel_z), IRON_BLUE, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
+    fw.torus(wheel_r, 0.046, 20, 5, (0.0, wheel_y, wheel_z), IRON_BLUE, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
+    fw.cyl(0.095, 0.095, 0.09, 10, (0.0, wheel_y, wheel_z), IRON_BLUE, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
+    fw.cyl(0.056, 0.056, 0.12, 6, (0.0, wheel_y - 0.01, wheel_z), IRON_DARK, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
     for i in range(6):
         base_a = (i / 6) * math.pi * 2.0 + 0.18
         pts: list[tuple[float, float, float]] = []
@@ -345,44 +352,82 @@ def build_windmill_crank() -> None:
             swirl = 0.24 * math.sin(t * math.pi * 1.15)
             ang = base_a + swirl
             pts.append((math.cos(ang) * r, wheel_y, wheel_z + math.sin(ang) * r))
-        add_spoke_ribbon(cb, pts, 0.022, 0.022, IRON_BLUE, slot="metal")
-
-    # Wooden flywheel knob handle at upper-left (approx 11 o'clock) protruding forward (-Y)
+        add_spoke_ribbon(fw, pts, 0.022, 0.022, IRON_BLUE, slot="metal")
     ha = math.radians(142)
     hx = math.cos(ha) * (wheel_r - 0.01)
     hz = wheel_z + math.sin(ha) * (wheel_r - 0.01)
-    cb.cyl(0.036, 0.036, 0.075, 8, (hx, wheel_y - 0.02, hz), IRON_DARK, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
-    add_turned_handle(cb, (hx, wheel_y - 0.04, hz), "Y-", 0.19, WOOD_LIGHT, IRON)
+    fw.cyl(0.036, 0.036, 0.075, 8, (hx, wheel_y - 0.02, hz), IRON_DARK, rot=(math.pi * 0.5, 0.0, 0.0), slot="metal")
+    add_turned_handle(fw, (hx, wheel_y - 0.04, hz), "Y-", 0.19, WOOD_LIGHT, IRON)
+    fw.shift_all(0.0, -wheel_y, -wheel_z)
+    flywheel_obj = fw.to_object("Spin_Flywheel", location=(0.0, wheel_y, wheel_z - min_z), parent=base_obj)
 
-    # Two meshed rear spur gears at Y = +0.20 (upper & lower!)
+    # 3. Two EXACT-meshed rear spur gears (center dist = 0.86 - 0.51 = 0.35 m = 0.165 + 0.185!)
+    gu = make_builder("Gear_Upper", seed=523, slots=[("metal", metal_mat)])
     add_spur_gear(
-        cb,
-        center=(0.0, 0.20, 0.86),
-        pitch_r=0.19,
+        gu,
+        center=(0.0, 0.0, 0.0),
+        pitch_r=0.165,
         thickness=0.048,
         teeth=14,
         spokes=5,
         hex_color=IRON_DARK,
         slot="metal",
         rot_axis="Y",
-        hub_r=0.052,
-        rim_w=0.036,
+        hub_r=0.048,
+        rim_w=0.034,
     )
+    upper_gear_obj = gu.to_object("Gear_Upper", location=(0.0, 0.20, 0.86 - min_z), parent=base_obj)
+
+    gl = make_builder("Gear_Lower", seed=524, slots=[("metal", metal_mat)])
     add_spur_gear(
-        cb,
-        center=(0.0, 0.20, 0.51),
-        pitch_r=0.22,
+        gl,
+        center=(0.0, 0.0, 0.0),
+        pitch_r=0.185,
         thickness=0.048,
         teeth=16,
         spokes=5,
         hex_color=IRON,
         slot="metal",
         rot_axis="Y",
-        hub_r=0.056,
-        rim_w=0.038,
+        hub_r=0.052,
+        rim_w=0.036,
+    )
+    lower_gear_obj = gl.to_object("Gear_Lower", location=(0.0, 0.20, 0.51 - min_z), parent=base_obj)
+    phase_offset = math.pi / 16.0
+
+    # Bake seamless CrankTurn clip (16 s @ 30 fps = 480 frames -> 8 turns upper : -7 turns lower exact!)
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        crank_obj,
+        "CrankTurn",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (481, (math.pi * 16.0, 0.0, 0.0))]},
+        interpolation="LINEAR",
+    )
+    bc.add_nla_keyframes(
+        flywheel_obj,
+        "CrankTurn",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (481, (0.0, math.pi * 16.0, 0.0))]},
+        interpolation="LINEAR",
+    )
+    bc.add_nla_keyframes(
+        upper_gear_obj,
+        "CrankTurn",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (481, (0.0, math.pi * 16.0, 0.0))]},
+        interpolation="LINEAR",
+    )
+    bc.add_nla_keyframes(
+        lower_gear_obj,
+        "CrankTurn",
+        {"rotation_euler": [(1, (0.0, phase_offset, 0.0)), (481, (0.0, phase_offset - math.pi * 14.0, 0.0))]},
+        interpolation="LINEAR",
     )
 
-    cb.finalize_and_export(os.path.join(OUT_DIR, "PROP_WINDMILL_CRANK.glb"), ground_to_zero=True)
+    bc.export_assembly(
+        base_obj,
+        [base_obj, crank_obj, flywheel_obj, upper_gear_obj, lower_gear_obj],
+        os.path.join(OUT_DIR, "PROP_WINDMILL_CRANK.glb"),
+        export_animations=True,
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -426,70 +471,110 @@ def build_chapel_mirror() -> None:
             ]
             cb.tube(pts, 0.011, 4, STONES[3], slot="matte")
 
-    # Stepped circular brass turntable base resting on stone cap (Z = 0.835 .. 0.99)
-    cb.cyl(0.18, 0.21, 0.038, 12, (0, 0, 0.854), BRASS_DARK, slot="metal")
-    cb.cyl(0.14, 0.175, 0.042, 12, (0, 0, 0.894), BRASS, slot="metal")
-    cb.cyl(0.115, 0.125, 0.036, 10, (0, 0, 0.933), BRASS_BRIGHT, slot="metal")
+    min_z = min(v.co.z for v in cb.bm.verts)
+    pedestal_obj = cb.to_object("PROP_CHAPEL_MIRROR", ground_to_zero=True)
+    metal_mat = cb.materials[cb.mat_slots["metal"]]
 
-    # Twin upright brass pillow-block brackets holding pivot barrel
+    # 1. Turntable + brass pillow blocks + U-shaped gimbal yoke (yaws on Blender Z -> glTF Y)
+    yt = make_builder("Pivot_Turntable", seed=531, slots=[("metal", metal_mat)])
+    yt.cyl(0.18, 0.21, 0.038, 12, (0, 0, 0.854), BRASS_DARK, slot="metal")
+    yt.cyl(0.14, 0.175, 0.042, 12, (0, 0, 0.894), BRASS, slot="metal")
+    yt.cyl(0.115, 0.125, 0.036, 10, (0, 0, 0.933), BRASS_BRIGHT, slot="metal")
+
     for sx in (-1.0, 1.0):
-        cb.box((0.040, 0.095, 0.12), (sx * 0.088, 0.0, 1.00), BRASS, slot="metal")
-        cb.cyl(0.044, 0.044, 0.040, 8, (sx * 0.088, 0.0, 1.02), BRASS_BRIGHT, rot=(0, math.pi * 0.5, 0), slot="metal")
-    # Horizontal pivot barrel + worm gear collar
-    cb.cyl(0.048, 0.048, 0.165, 8, (0, 0, 1.02), BRASS_DARK, rot=(0, math.pi * 0.5, 0), slot="metal")
-    cb.cyl(0.064, 0.064, 0.034, 10, (0, 0, 1.02), BRASS_BRIGHT, rot=(0, math.pi * 0.5, 0), slot="metal")
+        yt.box((0.040, 0.095, 0.12), (sx * 0.088, 0.0, 1.00), BRASS, slot="metal")
+        yt.cyl(0.044, 0.044, 0.040, 8, (sx * 0.088, 0.0, 1.02), BRASS_BRIGHT, rot=(0, math.pi * 0.5, 0), slot="metal")
+    yt.cyl(0.048, 0.048, 0.165, 8, (0, 0, 1.02), BRASS_DARK, rot=(0, math.pi * 0.5, 0), slot="metal")
+    yt.cyl(0.064, 0.064, 0.034, 10, (0, 0, 1.02), BRASS_BRIGHT, rot=(0, math.pi * 0.5, 0), slot="metal")
+    yt.cyl(0.040, 0.048, 0.06, 8, (0, 0, 1.08), BRASS, slot="metal")
 
-    # Right-side hand crank shaft + crank arm + turned brass grip
-    cb.cyl(0.020, 0.020, 0.21, 6, (0.195, 0.0, 1.02), BRASS, rot=(0, math.pi * 0.5, 0), slot="metal")
-    cb.box((0.026, 0.044, 0.145), (0.30, 0.0, 0.958), BRASS, slot="metal")
-    cb.cyl(0.024, 0.024, 0.034, 6, (0.30, 0.0, 1.02), BRASS_BRIGHT, rot=(0, math.pi * 0.5, 0), slot="metal")
-    add_turned_handle(cb, (0.305, 0.0, 0.892), "X+", 0.15, BRASS_DARK, BRASS_BRIGHT)
-
-    # Vertical yoke saddle stem seated directly beneath bottom of U-yoke
-    cb.cyl(0.040, 0.048, 0.06, 8, (0, 0, 1.08), BRASS, slot="metal")
-
-    # U-shaped semicircular brass gimbal yoke rising cleanly from stem up to mirror equator
     mz = 1.50
     yoke_r = 0.435
     yoke_pts: list[tuple[float, float, float]] = []
     for i in range(13):
-        a = math.pi + (i / 12.0) * math.pi  # left (-X) -> bottom (Z=1.065) -> right (+X)
+        a = math.pi + (i / 12.0) * math.pi
         yoke_pts.append((math.cos(a) * yoke_r, 0.0, mz + math.sin(a) * yoke_r))
-    cb.tube(yoke_pts, 0.021, 5, BRASS, slot="metal")
-
-    # Left & right trunnion knuckles + pivot pins + flared end-caps
+    yt.tube(yoke_pts, 0.021, 5, BRASS, slot="metal")
     for sx in (-1.0, 1.0):
-        cb.cyl(0.040, 0.040, 0.075, 8, (sx * yoke_r, 0.0, mz), BRASS_BRIGHT, rot=(0, math.pi * 0.5, 0), slot="metal")
-        cb.cyl(0.024, 0.024, 0.095, 6, (sx * (yoke_r + 0.048), 0.0, mz), BRASS_DARK, rot=(0, math.pi * 0.5, 0), slot="metal")
-        cb.cyl(0.038, 0.030, 0.034, 8, (sx * (yoke_r + 0.088), 0.0, mz), BRASS_BRIGHT, rot=(0, math.pi * 0.5, 0), slot="metal")
+        yt.cyl(0.040, 0.040, 0.075, 8, (sx * yoke_r, 0.0, mz), BRASS_BRIGHT, rot=(0, math.pi * 0.5, 0), slot="metal")
+    yt.shift_all(0.0, 0.0, -0.835)
+    yoke_obj = yt.to_object("Pivot_Turntable", location=(0.0, 0.0, 0.835 - min_z), parent=pedestal_obj)
 
-    # Thick round brass mirror frame bezel (outer R ≈ 0.415, inner glass R ≈ 0.315)
+    # 2. Side hand crank child of turntable (spins on Blender X -> glTF X)
+    mc = make_builder("Spin_HandCrank", seed=532, slots=[("matte", cb.materials[cb.mat_slots["matte"]]), ("metal", metal_mat)])
+    mc.cyl(0.020, 0.020, 0.21, 6, (0.195, 0.0, 1.02), BRASS, rot=(0, math.pi * 0.5, 0), slot="metal")
+    mc.box((0.026, 0.044, 0.145), (0.30, 0.0, 0.958), BRASS, slot="metal")
+    mc.cyl(0.024, 0.024, 0.034, 6, (0.30, 0.0, 1.02), BRASS_BRIGHT, rot=(0, math.pi * 0.5, 0), slot="metal")
+    add_turned_handle(mc, (0.305, 0.0, 0.892), "X+", 0.15, BRASS_DARK, BRASS_BRIGHT)
+    mc.shift_all(-0.30, 0.0, -1.02)
+    m_crank_obj = mc.to_object("Spin_HandCrank", location=(0.30, 0.0, 1.02 - 0.835), parent=yoke_obj)
+
+    # 3. Mirror bezel + silver reflective glass disc child of turntable (tilts on Blender X -> glTF X)
+    md = make_builder("Pivot_MirrorDisc", seed=533, slots=[("metal", metal_mat), ("mirror", mirror_mat)])
+    for sx in (-1.0, 1.0):
+        md.cyl(0.024, 0.024, 0.095, 6, (sx * (yoke_r + 0.048), 0.0, mz), BRASS_DARK, rot=(0, math.pi * 0.5, 0), slot="metal")
+        md.cyl(0.038, 0.030, 0.034, 8, (sx * (yoke_r + 0.088), 0.0, mz), BRASS_BRIGHT, rot=(0, math.pi * 0.5, 0), slot="metal")
     frame_r = 0.362
-    cb.torus(frame_r, 0.048, 20, 6, (0, 0, mz), BRASS, rot=(math.pi * 0.5, 0, 0), slot="metal")
-    cb.torus(0.312, 0.015, 16, 4, (0, -0.028, mz), BRASS_DARK, rot=(math.pi * 0.5, 0, 0), slot="metal")
-    cb.torus(0.312, 0.015, 16, 4, (0, 0.028, mz), BRASS_DARK, rot=(math.pi * 0.5, 0, 0), slot="metal")
-
-    # 8 small decorative rivets around front & back bezel rings
+    md.torus(frame_r, 0.048, 20, 6, (0, 0, mz), BRASS, rot=(math.pi * 0.5, 0, 0), slot="metal")
+    md.torus(0.312, 0.015, 16, 4, (0, -0.028, mz), BRASS_DARK, rot=(math.pi * 0.5, 0, 0), slot="metal")
+    md.torus(0.312, 0.015, 16, 4, (0, 0.028, mz), BRASS_DARK, rot=(math.pi * 0.5, 0, 0), slot="metal")
     for i in range(8):
         if i % 2 == 0:
             continue
         a = (i / 8.0) * math.pi * 2.0
         for sy in (-1.0, 1.0):
-            cb.cyl(0.013, 0.013, 0.014, 6, (math.cos(a) * frame_r, sy * 0.045, mz + math.sin(a) * frame_r), BRASS_BRIGHT, rot=(math.pi * 0.5, 0, 0), slot="metal")
-
-    # 4 cardinal diamond-pointed Gothic clasps gripping mirror bezel
+            md.cyl(0.013, 0.013, 0.014, 6, (math.cos(a) * frame_r, sy * 0.045, mz + math.sin(a) * frame_r), BRASS_BRIGHT, rot=(math.pi * 0.5, 0, 0), slot="metal")
     for i in range(4):
         a = (i / 4.0) * math.pi * 2.0
         cx = math.cos(a) * 0.340
         cz = mz + math.sin(a) * 0.340
-        cb.box((0.064, 0.106, 0.064), (cx, 0.0, cz), BRASS_BRIGHT, rot=(0, math.pi * 0.25 - a, 0), slot="metal")
-
-    # Sleek slightly convex pale blue-silver reflective mirror glass disk (both sides crisp!)
-    cb.cyl(0.320, 0.320, 0.056, 18, (0, 0, mz), MIRROR_GLASS, rot=(math.pi * 0.5, 0, 0), slot="mirror", jitter=0.01, smooth=True)
+        md.box((0.064, 0.106, 0.064), (cx, 0.0, cz), BRASS_BRIGHT, rot=(0, math.pi * 0.25 - a, 0), slot="metal")
+    md.cyl(0.320, 0.320, 0.056, 18, (0, 0, mz), MIRROR_GLASS, rot=(math.pi * 0.5, 0, 0), slot="mirror", jitter=0.01, smooth=True)
     for sy in (-1.0, 1.0):
-        cb.cyl(0.285, 0.312, 0.014, 16, (0, sy * 0.032, mz), MIRROR_GLASS, rot=(math.pi * 0.5 if sy < 0 else -math.pi * 0.5, 0, 0), slot="mirror", jitter=0.01, smooth=True)
+        md.cyl(0.285, 0.312, 0.014, 16, (0, sy * 0.032, mz), MIRROR_GLASS, rot=(math.pi * 0.5 if sy < 0 else -math.pi * 0.5, 0, 0), slot="mirror", jitter=0.01, smooth=True)
+    md.shift_all(0.0, 0.0, -mz)
+    mirror_obj = md.to_object("Pivot_MirrorDisc", location=(0.0, 0.0, mz - 0.835), parent=yoke_obj)
 
-    cb.finalize_and_export(os.path.join(OUT_DIR, "PROP_CHAPEL_MIRROR.glb"), ground_to_zero=True)
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        yoke_obj,
+        "AimPreview",
+        {
+            "rotation_euler": [
+                (1, (0.0, 0.0, 0.0)),
+                (60, (0.0, 0.0, 0.65)),
+                (120, (0.0, 0.0, -0.65)),
+                (181, (0.0, 0.0, 0.0)),
+            ]
+        },
+        interpolation="BEZIER",
+    )
+    bc.add_nla_keyframes(
+        mirror_obj,
+        "AimPreview",
+        {
+            "rotation_euler": [
+                (1, (0.0, 0.0, 0.0)),
+                (45, (0.28, 0.0, 0.0)),
+                (135, (-0.28, 0.0, 0.0)),
+                (181, (0.0, 0.0, 0.0)),
+            ]
+        },
+        interpolation="BEZIER",
+    )
+    bc.add_nla_keyframes(
+        m_crank_obj,
+        "AimPreview",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (181, (math.pi * 4.0, 0.0, 0.0))]},
+        interpolation="LINEAR",
+    )
+
+    bc.export_assembly(
+        pedestal_obj,
+        [pedestal_obj, yoke_obj, m_crank_obj, mirror_obj],
+        os.path.join(OUT_DIR, "PROP_CHAPEL_MIRROR.glb"),
+        export_animations=True,
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -566,31 +651,59 @@ def build_path_lantern() -> None:
     # Small decorative scroll curl at lower elbow
     cb.torus(0.042, 0.013, 10, 5, (0.0, -0.14, 2.26), BRASS_DARK, rot=(0, math.pi * 0.5, 0), arc=math.pi * 1.45, slot="metal")
 
-    # Hanging ring from hook tip
+    # Hanging ring from hook tip (lantern body split cleanly below as Sway_Lantern child!)
     hy = -0.50
     cb.torus(0.042, 0.012, 10, 5, (0.0, hy, 2.415), BRASS, rot=(0, math.pi * 0.5, 0), slot="metal")
 
-    # Tapered 4-sided brass lantern hanging below hook (Z = 1.94 .. 2.38)
-    cb.cyl(0.024, 0.048, 0.045, 4, (0, hy, 2.36), BRASS_BRIGHT, rot=(0, 0, math.pi * 0.25), slot="metal")
-    cb.cyl(0.048, 0.135, 0.085, 4, (0, hy, 2.30), BRASS, rot=(0, 0, math.pi * 0.25), slot="metal")
-    cb.cyl(0.145, 0.145, 0.028, 4, (0, hy, 2.25), BRASS_DARK, rot=(0, 0, math.pi * 0.25), slot="metal")
+    min_z = min(v.co.z for v in cb.bm.verts)
+    pole_obj = cb.to_object("PROP_PATH_LANTERN", ground_to_zero=True)
 
-    # Glowing tapered square amber lantern core
-    cb.cyl(0.105, 0.078, 0.22, 4, (0, hy, 2.13), GLOW_BASE, rot=(0, 0, math.pi * 0.25), slot="emissive", jitter=0.0)
-
-    # 4 splayed brass corner frame ribs connecting roof eaves to base tray
+    # Articulated swaying brass lantern pivoted directly at hook ring (0, -0.50, 2.415)
+    lb = make_builder(
+        "Sway_Lantern",
+        seed=553,
+        slots=[
+            ("metal", cb.materials[cb.mat_slots["metal"]]),
+            ("emissive", cb.materials[cb.mat_slots["emissive"]]),
+        ],
+    )
+    lb.cyl(0.024, 0.048, 0.045, 4, (0, hy, 2.36), BRASS_BRIGHT, rot=(0, 0, math.pi * 0.25), slot="metal")
+    lb.cyl(0.048, 0.135, 0.085, 4, (0, hy, 2.30), BRASS, rot=(0, 0, math.pi * 0.25), slot="metal")
+    lb.cyl(0.145, 0.145, 0.028, 4, (0, hy, 2.25), BRASS_DARK, rot=(0, 0, math.pi * 0.25), slot="metal")
+    lb.cyl(0.105, 0.078, 0.22, 4, (0, hy, 2.13), GLOW_BASE, rot=(0, 0, math.pi * 0.25), slot="emissive", jitter=0.0)
     for i in range(4):
         a = (i / 4.0) * math.pi * 2.0 + math.pi * 0.25
         ca, sa = math.cos(a), math.sin(a)
         p_top = (ca * 0.125, hy + sa * 0.125, 2.24)
         p_bot = (ca * 0.095, hy + sa * 0.095, 2.00)
-        cb.tube([p_top, p_bot], 0.015, 5, BRASS_DARK, slot="metal")
+        lb.tube([p_top, p_bot], 0.015, 5, BRASS_DARK, slot="metal")
+    lb.cyl(0.115, 0.125, 0.035, 4, (0, hy, 1.995), BRASS, rot=(0, 0, math.pi * 0.25), slot="metal")
+    lb.cyl(0.125, 0.102, 0.032, 4, (0, hy, 1.965), BRASS_DARK, rot=(0, 0, math.pi * 0.25), slot="metal")
+    lb.shift_all(0.0, -hy, -2.415)
+    lantern_obj = lb.to_object("Sway_Lantern", location=(0.0, hy, 2.415 - min_z), parent=pole_obj)
 
-    # Stepped brass base tray & finial button
-    cb.cyl(0.115, 0.125, 0.035, 4, (0, hy, 1.995), BRASS, rot=(0, 0, math.pi * 0.25), slot="metal")
-    cb.cyl(0.125, 0.102, 0.032, 4, (0, hy, 1.965), BRASS_DARK, rot=(0, 0, math.pi * 0.25), slot="metal")
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        lantern_obj,
+        "IdleSway",
+        {
+            "rotation_euler": [
+                (1, (0.0, 0.0, 0.0)),
+                (30, (0.07, 0.09, 0.0)),
+                (60, (-0.07, -0.09, 0.0)),
+                (90, (0.05, 0.05, 0.0)),
+                (121, (0.0, 0.0, 0.0)),
+            ]
+        },
+        interpolation="BEZIER",
+    )
 
-    cb.finalize_and_export(os.path.join(OUT_DIR, "PROP_PATH_LANTERN.glb"), ground_to_zero=True)
+    bc.export_assembly(
+        pole_obj,
+        [pole_obj, lantern_obj],
+        os.path.join(OUT_DIR, "PROP_PATH_LANTERN.glb"),
+        export_animations=True,
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -763,15 +876,8 @@ def build_dock_prop_set() -> None:
     ]
     cb.tube(tail_pts, 0.022, 4, ROPE)
 
-    # Upper coiled hitch rope around bollard top (Z ≈ 0.88)
+    # Upper coiled hitch rope around bollard top (hanging buoys split below as swaying children!)
     add_rope_wrap(cb, (bx, by, 0.88), 0.155, 2, 0.029, ROPE, slot="matte", segs=10)
-
-    # Two hanging striped fishing buoys from left/front side of bollard hitch
-    add_buoy_float(cb, (bx - 0.22, by - 0.08, 0.52), (0.12, 0.18, 0.25), 0.095, 0.34)
-    cb.tube([(bx - 0.13, by - 0.04, 0.84), (bx - 0.20, by - 0.07, 0.69)], 0.015, 4, ROPE)
-
-    add_buoy_float(cb, (bx + 0.02, by - 0.21, 0.62), (0.18, -0.06, -0.15), 0.085, 0.30)
-    cb.tube([(bx - 0.02, by - 0.14, 0.85), (bx + 0.01, by - 0.19, 0.76)], 0.014, 4, ROPE)
 
     # Third striped buoy resting tilted against the wicker basket on the planks
     add_buoy_float(cb, (0.04, -0.16, 0.22), (0.15, -0.62, 0.35), 0.092, 0.32)
@@ -820,7 +926,44 @@ def build_dock_prop_set() -> None:
         fp = net_pt(fu, 0.0)
         cb.cyl(0.032, 0.032, 0.055, 6, fp, CORK, rot=(0.2, 0.95, 0.1), slot="matte")
 
-    cb.finalize_and_export(os.path.join(OUT_DIR, "PROP_SET_DOCK.glb"), ground_to_zero=True)
+    min_z = min(v.co.z for v in cb.bm.verts)
+    dock_obj = cb.to_object("PROP_SET_DOCK", ground_to_zero=True)
+    d_slots = [("matte", cb.materials[cb.mat_slots["matte"]]), ("painted", cb.materials[cb.mat_slots["painted"]])]
+
+    # Swaying left hanging buoy pivoted at bollard knot
+    bl = make_builder("Sway_BuoyLeft", seed=555, slots=d_slots)
+    add_buoy_float(bl, (bx - 0.22, by - 0.08, 0.52), (0.12, 0.18, 0.25), 0.095, 0.34)
+    bl.tube([(bx - 0.13, by - 0.04, 0.84), (bx - 0.20, by - 0.07, 0.69)], 0.015, 4, ROPE)
+    bl.shift_all(-(bx - 0.13), -(by - 0.04), -0.84)
+    buoy_l = bl.to_object("Sway_BuoyLeft", location=(bx - 0.13, by - 0.04, 0.84 - min_z), parent=dock_obj)
+
+    # Swaying front hanging buoy pivoted at bollard knot
+    bf = make_builder("Sway_BuoyFront", seed=556, slots=d_slots)
+    add_buoy_float(bf, (bx + 0.02, by - 0.21, 0.62), (0.18, -0.06, -0.15), 0.085, 0.30)
+    bf.tube([(bx - 0.02, by - 0.14, 0.85), (bx + 0.01, by - 0.19, 0.76)], 0.014, 4, ROPE)
+    bf.shift_all(-(bx - 0.02), -(by - 0.14), -0.85)
+    buoy_f = bf.to_object("Sway_BuoyFront", location=(bx - 0.02, by - 0.14, 0.85 - min_z), parent=dock_obj)
+
+    bpy.context.scene.render.fps = 30
+    bc.add_nla_keyframes(
+        buoy_l,
+        "IdleSway",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (30, (0.08, 0.08, 0.0)), (60, (-0.08, -0.08, 0.0)), (91, (0.0, 0.0, 0.0))]},
+        interpolation="BEZIER",
+    )
+    bc.add_nla_keyframes(
+        buoy_f,
+        "IdleSway",
+        {"rotation_euler": [(1, (0.0, 0.0, 0.0)), (25, (-0.07, 0.06, 0.0)), (65, (0.07, -0.06, 0.0)), (91, (0.0, 0.0, 0.0))]},
+        interpolation="BEZIER",
+    )
+
+    bc.export_assembly(
+        dock_obj,
+        [dock_obj, buoy_l, buoy_f],
+        os.path.join(OUT_DIR, "PROP_SET_DOCK.glb"),
+        export_animations=True,
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -923,7 +1066,7 @@ def build_village_well(cb: bc.CraftBuilder, ox: float, oy: float) -> None:
     for sx in (-1.0, 1.0):
         px = ox + sx * 0.66
         cb.box((0.125, 0.125, 1.38), (px, oy, 1.48), WOOD_WARM, bevel=0.01)
-        cb.box((0.085, 0.085, 0.52), (px - sx * 0.18, oy, 1.88), WOOD_DARK, rot=(0, sx * 0.72, 0))
+        cb.box((0.085, 0.085, 0.52), (px - sx * 0.18, oy, 1.88), WOOD_DARK, rot=(0, -sx * 0.72, 0))
     # Horizontal roof ridge plate & tie beam
     cb.box((1.62, 0.11, 0.11), (ox, oy, 2.74), WOOD_DARK)
 

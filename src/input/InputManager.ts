@@ -1,14 +1,17 @@
 import type { EventBus } from '../core/EventBus';
-import type { InputEventMap, InputSnapshot } from './actions';
+import type { FreeCamInputSnapshot, InputEventMap, InputSnapshot } from './actions';
 
 const MOVE_FORWARD_KEYS = new Set(['KeyW', 'ArrowUp']);
 const MOVE_BACKWARD_KEYS = new Set(['KeyS', 'ArrowDown']);
 const MOVE_LEFT_KEYS = new Set(['KeyA', 'ArrowLeft']);
 const MOVE_RIGHT_KEYS = new Set(['KeyD', 'ArrowRight']);
+const MOVE_UP_KEYS = new Set(['Space', 'KeyE']);
+const MOVE_DOWN_KEYS = new Set(['KeyQ', 'KeyC']);
 const RUN_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
 const JUMP_KEYS = new Set(['Space']);
 const DEBUG_TOGGLE_KEYS = new Set(['Backquote']);
 const MAP_TOGGLE_KEYS = new Set(['KeyM']);
+const FREE_CAM_TOGGLE_KEYS = new Set(['KeyF']);
 const TELEPORT_KEYS: Record<string, number> = {
   Digit1: 1,
   Digit2: 2,
@@ -41,14 +44,21 @@ export class InputManager {
   private lookDeltaY = 0;
   private zoomDelta = 0;
   private pointerLocked = false;
+  private mouseDragging = false;
+  private lastDragX = 0;
+  private lastDragY = 0;
+  private freeCamLookEnabled = false;
   private active = true;
 
   /** Tracks mouse drag fallback if pointer lock is blocked in a test environment. */
   private readonly onKeyDownBound: (event: KeyboardEvent) => void;
   private readonly onKeyUpBound: (event: KeyboardEvent) => void;
+  private readonly onMouseDownBound: (event: MouseEvent) => void;
+  private readonly onMouseUpBound: () => void;
   private readonly onMouseMoveBound: (event: MouseEvent) => void;
   private readonly onWheelBound: (event: WheelEvent) => void;
   private readonly onPointerLockChangeBound: () => void;
+  private readonly onPointerLockErrorBound: () => void;
   private readonly onWindowBlurBound: () => void;
   private readonly onVisibilityChangeBound: () => void;
 
@@ -62,6 +72,15 @@ export class InputManager {
     this.onKeyUpBound = (event) => {
       this.handleKeyUp(event);
     };
+    this.onMouseDownBound = (event) => {
+      if (event.button !== 0) return;
+      this.mouseDragging = true;
+      this.lastDragX = event.clientX;
+      this.lastDragY = event.clientY;
+    };
+    this.onMouseUpBound = () => {
+      this.mouseDragging = false;
+    };
     this.onMouseMoveBound = (event) => {
       this.handleMouseMove(event);
     };
@@ -71,26 +90,40 @@ export class InputManager {
     this.onPointerLockChangeBound = () => {
       this.handlePointerLockChange();
     };
+    this.onPointerLockErrorBound = () => {
+      this.mouseDragging = false;
+      this.pointerLocked = document.pointerLockElement === this.targetElement;
+    };
     this.onWindowBlurBound = () => {
       this.clearHeldKeys();
+      this.mouseDragging = false;
     };
     this.onVisibilityChangeBound = () => {
       if (document.hidden) {
         this.clearHeldKeys();
+        this.mouseDragging = false;
       }
     };
 
     window.addEventListener('keydown', this.onKeyDownBound);
     window.addEventListener('keyup', this.onKeyUpBound);
+    this.targetElement.addEventListener('mousedown', this.onMouseDownBound);
+    window.addEventListener('mouseup', this.onMouseUpBound);
     window.addEventListener('mousemove', this.onMouseMoveBound);
     this.targetElement.addEventListener('wheel', this.onWheelBound, { passive: false });
     document.addEventListener('pointerlockchange', this.onPointerLockChangeBound);
+    document.addEventListener('pointerlockerror', this.onPointerLockErrorBound);
     window.addEventListener('blur', this.onWindowBlurBound);
     document.addEventListener('visibilitychange', this.onVisibilityChangeBound);
   }
 
   get isPointerLocked(): boolean {
     return this.pointerLocked;
+  }
+
+  setFreeCamLookEnabled(enabled: boolean): void {
+    this.freeCamLookEnabled = enabled;
+    if (!enabled) this.mouseDragging = false;
   }
 
   setActive(active: boolean): void {
@@ -167,12 +200,38 @@ export class InputManager {
     return snapshot;
   }
 
+  /** Reads full 3D fly-camera input (active even while paused/unlocked if Free Cam is toggled). */
+  consumeFreeCamInput(): FreeCamInputSnapshot {
+    const forward = this.isAnyHeld(MOVE_FORWARD_KEYS) ? 1 : 0;
+    const backward = this.isAnyHeld(MOVE_BACKWARD_KEYS) ? 1 : 0;
+    const right = this.isAnyHeld(MOVE_RIGHT_KEYS) ? 1 : 0;
+    const left = this.isAnyHeld(MOVE_LEFT_KEYS) ? 1 : 0;
+    const up = this.isAnyHeld(MOVE_UP_KEYS) ? 1 : 0;
+    const down = this.isAnyHeld(MOVE_DOWN_KEYS) ? 1 : 0;
+    const snapshot: FreeCamInputSnapshot = {
+      moveX: right - left,
+      moveY: forward - backward,
+      moveUp: up - down,
+      fast: this.isAnyHeld(RUN_KEYS),
+      lookDeltaX: this.lookDeltaX,
+      lookDeltaY: this.lookDeltaY,
+      zoomDelta: this.zoomDelta,
+    };
+    this.lookDeltaX = 0;
+    this.lookDeltaY = 0;
+    this.zoomDelta = 0;
+    return snapshot;
+  }
+
   dispose(): void {
     window.removeEventListener('keydown', this.onKeyDownBound);
     window.removeEventListener('keyup', this.onKeyUpBound);
+    this.targetElement.removeEventListener('mousedown', this.onMouseDownBound);
+    window.removeEventListener('mouseup', this.onMouseUpBound);
     window.removeEventListener('mousemove', this.onMouseMoveBound);
     this.targetElement.removeEventListener('wheel', this.onWheelBound);
     document.removeEventListener('pointerlockchange', this.onPointerLockChangeBound);
+    document.removeEventListener('pointerlockerror', this.onPointerLockErrorBound);
     window.removeEventListener('blur', this.onWindowBlurBound);
     document.removeEventListener('visibilitychange', this.onVisibilityChangeBound);
     this.clearHeldKeys();
@@ -214,6 +273,12 @@ export class InputManager {
       return;
     }
 
+    if (FREE_CAM_TOGGLE_KEYS.has(event.code) && !event.repeat) {
+      event.preventDefault();
+      this.events.emit('toggleFreeCam', undefined);
+      return;
+    }
+
     const teleportIdx = TELEPORT_KEYS[event.code];
     if (teleportIdx !== undefined && !event.repeat) {
       event.preventDefault();
@@ -237,17 +302,27 @@ export class InputManager {
   }
 
   private handleMouseMove(event: MouseEvent): void {
-    if (!this.active || !this.pointerLocked) return;
-    // Guard against occasional giant jump spikes reported on pointer lock entry.
     const maxDelta = 250;
-    const dx = Math.max(-maxDelta, Math.min(maxDelta, event.movementX));
-    const dy = Math.max(-maxDelta, Math.min(maxDelta, event.movementY));
-    this.lookDeltaX += dx;
-    this.lookDeltaY += dy;
+    if (this.pointerLocked && this.active) {
+      // Guard against occasional giant jump spikes reported on pointer lock entry.
+      const dx = Math.max(-maxDelta, Math.min(maxDelta, event.movementX));
+      const dy = Math.max(-maxDelta, Math.min(maxDelta, event.movementY));
+      this.lookDeltaX += dx;
+      this.lookDeltaY += dy;
+      return;
+    }
+    if (this.freeCamLookEnabled && this.mouseDragging) {
+      const dx = Math.max(-maxDelta, Math.min(maxDelta, event.clientX - this.lastDragX));
+      const dy = Math.max(-maxDelta, Math.min(maxDelta, event.clientY - this.lastDragY));
+      this.lastDragX = event.clientX;
+      this.lastDragY = event.clientY;
+      this.lookDeltaX += dx;
+      this.lookDeltaY += dy;
+    }
   }
 
   private handleWheel(event: WheelEvent): void {
-    if (!this.active) return;
+    if (!this.active && !this.freeCamLookEnabled) return;
     event.preventDefault();
     const normalized = Math.sign(event.deltaY);
     if (normalized !== 0) {
@@ -257,6 +332,9 @@ export class InputManager {
 
   private handlePointerLockChange(): void {
     this.pointerLocked = document.pointerLockElement === this.targetElement;
+    this.mouseDragging = false;
+    this.lookDeltaX = 0;
+    this.lookDeltaY = 0;
     this.events.emit('pointerLockChanged', this.pointerLocked);
   }
 }

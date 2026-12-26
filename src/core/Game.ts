@@ -44,6 +44,8 @@ export interface GameDebugSnapshot {
   cameraDistance: number;
   cameraYawRad: number;
   cameraPitchRad: number;
+  cameraPos: { x: number; y: number; z: number };
+  freeCam: boolean;
   pointerLocked: boolean;
   playing: boolean;
   stepCount: number;
@@ -54,6 +56,7 @@ export interface GameDebugSnapshot {
   openShortcuts: ShortcutId[];
   progressionStep: number;
   pathTimerSec: number;
+  glbsLoaded: boolean;
 }
 
 declare global {
@@ -125,7 +128,7 @@ export class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
     // PCFShadowMap replaces deprecated PCFSoftShadowMap (deprecated since Three r186).
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -153,6 +156,9 @@ export class Game {
       },
       onToggleMap: () => {
         this.toggleMap();
+      },
+      onToggleFreeCam: () => {
+        this.toggleFreeCam();
       },
       onSwitchWorld: () => {
         void this.switchWorld(this.worldMode === 'island' ? 'test-course' : 'island');
@@ -196,13 +202,16 @@ export class Game {
       this.events.on('toggleMap', () => {
         this.toggleMap();
       }),
+      this.events.on('toggleFreeCam', () => {
+        this.toggleFreeCam();
+      }),
       this.events.on('teleportZone', (index) => {
         this.teleportToZone(index);
       }),
       this.events.on('pointerLockChanged', (locked) => {
         if (locked) {
-          if (this.debugPanel.isVisible || this.topDownMap.isVisible) {
-            // Guard against async pointer-lock grant arriving after debug/map already opened.
+          if (this.debugPanel.isVisible || this.topDownMap.isVisible || this.camera.isFreeCam) {
+            // Guard against async pointer-lock grant arriving after debug/map/free-cam opened.
             this.keepPlayingOnUnlock = true;
             this.input.exitPointerLock();
             return;
@@ -214,7 +223,7 @@ export class Game {
           this.keepPlayingOnUnlock = false;
           return;
         }
-        if (this.playing) {
+        if (this.playing && !this.camera.isFreeCam) {
           this.setPlaying(false);
         }
       }),
@@ -235,7 +244,8 @@ export class Game {
         this.playing &&
         !this.input.isPointerLocked &&
         !this.debugPanel.isVisible &&
-        !this.topDownMap.isVisible
+        !this.topDownMap.isVisible &&
+        !this.camera.isFreeCam
       ) {
         this.input.requestPointerLock();
       }
@@ -314,6 +324,12 @@ export class Game {
       cameraDistance: this.camera.distance,
       cameraYawRad: this.camera.yaw,
       cameraPitchRad: this.camera.pitch,
+      cameraPos: {
+        x: this.camera.camera.position.x,
+        y: this.camera.camera.position.y,
+        z: this.camera.camera.position.z,
+      },
+      freeCam: this.camera.isFreeCam,
       pointerLocked: this.input.isPointerLocked,
       playing: this.playing,
       stepCount: this.loop.stepCount,
@@ -324,6 +340,7 @@ export class Game {
       openShortcuts: stateSnap.openShortcuts,
       progressionStep: stateSnap.progressionStep,
       pathTimerSec: this.pathTimerSec,
+      glbsLoaded: this.islandWorld?.isGlbLoaded ?? false,
     };
   }
 
@@ -368,6 +385,7 @@ export class Game {
     if (mode === 'island') {
       this.islandWorld = new IslandWorld(this.scene, physics, this.config);
       this.islandWorld.syncState(this.islandState);
+      void this.islandWorld.loadGlbAssets();
       this.config.player.spawnPosition = { x: 0, y: 0.85, z: 54 };
     } else {
       this.testCourse = new TestCourse(this.scene, physics, this.config);
@@ -412,6 +430,20 @@ export class Game {
       this.keepPlayingOnUnlock = true;
       this.input.exitPointerLock();
     }
+  }
+
+  private toggleFreeCam(): void {
+    const active = this.camera.toggleFreeCam();
+    this.input.setFreeCamLookEnabled(active);
+    if (active && this.input.isPointerLocked) {
+      // Release pointer lock cleanly when entering Free Cam so the OS cursor never gets trapped!
+      this.keepPlayingOnUnlock = true;
+      this.input.exitPointerLock();
+    }
+    this.showZoneBanner(
+      active ? 'Free Camera ON' : 'Free Camera OFF',
+      active ? 'WASD fly · E/Space up · Q/C down · Drag/Mouse look · Scroll speed · F exit' : 'Returned to Mira',
+    );
   }
 
   private teleportToZone(index: number): void {
@@ -475,7 +507,9 @@ export class Game {
   }
 
   private fixedUpdate(fixedDt: number): void {
-    const tickInput = this.input.consumeFixedTickInput();
+    const tickInput = this.camera.isFreeCam
+      ? { moveX: 0, moveY: 0, run: false, jumpHeld: false, jumpPressed: false }
+      : this.input.consumeFixedTickInput();
     this.player.fixedUpdate(fixedDt, tickInput, this.camera.yaw);
     this.physics.step(fixedDt);
 
@@ -497,8 +531,13 @@ export class Game {
     const playerTelemetry = this.player.getTelemetry();
     this.playerVisual.sync(transform, playerTelemetry.sliding);
 
-    const cameraInput = this.input.consumeCameraInput();
-    this.camera.update(clampedDt, transform.position, cameraInput);
+    if (this.camera.isFreeCam) {
+      const freeInput = this.input.consumeFreeCamInput();
+      this.camera.updateFreeCam(clampedDt, freeInput);
+    } else {
+      const cameraInput = this.input.consumeCameraInput();
+      this.camera.update(clampedDt, transform.position, cameraInput);
+    }
 
     this.islandWorld?.update(clampedDt);
     this.physicsDebug.update(this.physics);
@@ -532,6 +571,7 @@ export class Game {
         litLamps: stateSnap.litLamps,
         pathTimerSec: this.pathTimerSec,
         pathTimerRunning: this.pathTimerRunning,
+        freeCamActive: this.camera.isFreeCam,
       },
       performance.now(),
     );
