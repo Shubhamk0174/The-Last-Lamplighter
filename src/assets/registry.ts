@@ -103,7 +103,7 @@ export const ASSET_REGISTRY: readonly AssetDefinition[] = [
     status: 'glb-todo',
     referenceFiles: ['3D_cottage_game_asset_46a45411.png'],
     targetHeightMeters: 6.0,
-    triBudget: 8000,
+    triBudget: 9500,
     maxDrawCalls: 4,
     notes:
       'Stone plinth, plaster + half-timber walls, slate-blue shingle roof, round gable window, chimney.',
@@ -116,7 +116,7 @@ export const ASSET_REGISTRY: readonly AssetDefinition[] = [
     status: 'glb-todo',
     referenceFiles: ['Bakery_cottage_game_asset_1046da15.png'],
     targetHeightMeters: 6.5,
-    triBudget: 9000,
+    triBudget: 10500,
     maxDrawCalls: 4,
     notes:
       'Terracotta roof, striped awning, bread display window, flower box, domed brick oven annex.',
@@ -129,7 +129,7 @@ export const ASSET_REGISTRY: readonly AssetDefinition[] = [
     status: 'glb-todo',
     referenceFiles: ['Weathered_plank_pier_on_posts_e95b02dd.png'],
     targetHeightMeters: 1.6,
-    triBudget: 3000,
+    triBudget: 4000,
     maxDrawCalls: 3,
     notes: 'Modular plank deck on pilings with rope coils, mooring ring, cleat, and side ladder.',
   },
