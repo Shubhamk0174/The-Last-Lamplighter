@@ -4,6 +4,31 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameConfig } from '../config/gameConfig';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import {
+  buildChapelLamp,
+  buildChapelMirror,
+  buildChapelRuins,
+  buildKeeperCottage,
+  buildLighthouse,
+  buildLighthouseLamp,
+} from './assets/chapelLighthouseAssets';
+import { AssetBuilder, PALETTE } from './assets/geometryHelpers';
+import {
+  buildMarshLamp,
+  buildOrchardLamp,
+  buildOrchardShed,
+  buildWindmill,
+  buildWindmillCrank,
+} from './assets/orchardMarshAssets';
+import {
+  buildBakery,
+  buildBoat,
+  buildCottage,
+  buildPierSection,
+  buildVillageAndDockProps,
+  buildVillageLamp,
+  buildWell,
+} from './assets/villageAssets';
+import {
   BOARDWALK_POINTS,
   buildInstancedClusters,
   distanceToNearestPath,
@@ -37,20 +62,23 @@ interface GateVisual {
 }
 
 /**
- * Builds the Phase 2 greybox version of Hollowmere Island from typed layout data.
+ * Builds Hollowmere Island with detailed procedural 3D structures derived from
+ * `reference_image/` turnaround sheets.
  *
  * - Terrain mesh & Rapier trimesh share identical heights from `sampleIslandHeight`.
- * - Repeated foliage, rocks, fences, boardwalk planks, and stepping stones use InstancedMesh.
- * - Collision primitives are decoupled from visual meshes.
- * - Fog barriers (zones 2..6), shortcuts (S1, S2), and lamps (L1..L5) sync live with IslandState.
+ * - Repeated foliage, rocks, fences, boardwalk decks, posts, and stepping stones use InstancedMesh.
+ * - Static structural sub-meshes merge into 1 vertex-colored BufferGeometry via `mergeGeometries`.
+ * - Collision primitives remain completely decoupled from visual meshes.
  */
 export class IslandWorld {
   private readonly group = new THREE.Group();
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly lights: THREE.Light[] = [];
+  private readonly ab: AssetBuilder;
 
   private readonly lampVisuals = new Map<LampId, LampVisual>();
+  private readonly lampBulbMaterials = new Set<THREE.Material>();
   private readonly barrierVisuals = new Map<ZoneId, GateVisual>();
   private readonly shortcutVisuals = new Map<ShortcutId, GateVisual>();
   private readonly unsafeColliderHandles = new Set<number>();
@@ -62,11 +90,13 @@ export class IslandWorld {
   constructor(scene: THREE.Scene, physics: PhysicsWorld, config: GameConfig) {
     this.group.name = 'HollowmereIsland';
     scene.add(this.group);
+    this.ab = new AssetBuilder(this.geometries, this.materials);
 
     this.setupAtmosphereAndLights(scene, config);
     this.buildTerrain(physics);
     this.buildWaterPlane();
     this.buildStructures(physics);
+    buildVillageAndDockProps(this.ab, this.group);
     this.buildBoardwalkAndSteppingStones(physics);
     this.buildInstancedProps(physics);
     this.buildLamps(physics);
@@ -127,6 +157,7 @@ export class IslandWorld {
       mat.dispose();
     }
     this.lampVisuals.clear();
+    this.lampBulbMaterials.clear();
     this.barrierVisuals.clear();
     this.shortcutVisuals.clear();
     this.unsafeColliderHandles.clear();
@@ -135,9 +166,9 @@ export class IslandWorld {
   private setupAtmosphereAndLights(scene: THREE.Scene, config: GameConfig): void {
     const r = config.renderer;
     scene.background = new THREE.Color(0xbecfd9);
-    scene.fog = new THREE.Fog(0xbecfd9, 42, 155);
+    scene.fog = new THREE.Fog(0xbecfd9, 44, 158);
 
-    const hemi = new THREE.HemisphereLight(0xe4eff6, 0x5c665b, 1.2);
+    const hemi = new THREE.HemisphereLight(0xe4eff6, 0x5c665b, 1.25);
     hemi.position.set(0, 50, 0);
     scene.add(hemi);
     this.lights.push(hemi);
@@ -190,7 +221,6 @@ export class IslandWorld {
         const b = a + 1;
         const c = a + (segs + 1);
         const d = c + 1;
-        // Counter-clockwise outward (+Y) winding.
         indices[ii] = a;
         indices[ii + 1] = c;
         indices[ii + 2] = b;
@@ -201,7 +231,7 @@ export class IslandWorld {
       }
     }
 
-    const geom = new THREE.BufferGeometry();
+    const geom = this.ab.trackGeom(new THREE.BufferGeometry());
     geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geom.setIndex(new THREE.BufferAttribute(indices, 1));
     geom.computeVertexNormals();
@@ -223,19 +253,12 @@ export class IslandWorld {
       const pathDist = distanceToNearestPath(x, z);
       const inMarsh = Math.hypot(x - 35, z - 3) < 16;
 
-      if (y < WATER_LEVEL_Y - 0.15) {
-        tempColor.copy(cSeabed);
-      } else if (ny < 0.82 && y > 0.3) {
-        tempColor.copy(cRock);
-      } else if (pathDist < 2.2 && y > WATER_LEVEL_Y + 0.1) {
-        tempColor.copy(cPath);
-      } else if (y < WATER_LEVEL_Y + 0.65) {
-        tempColor.copy(cSand);
-      } else if (inMarsh) {
-        tempColor.copy(cMarsh);
-      } else {
-        tempColor.copy(cGrass);
-      }
+      if (y < WATER_LEVEL_Y - 0.15) tempColor.copy(cSeabed);
+      else if (ny < 0.82 && y > 0.3) tempColor.copy(cRock);
+      else if (pathDist < 2.2 && y > WATER_LEVEL_Y + 0.1) tempColor.copy(cPath);
+      else if (y < WATER_LEVEL_Y + 0.65) tempColor.copy(cSand);
+      else if (inMarsh) tempColor.copy(cMarsh);
+      else tempColor.copy(cGrass);
 
       colors[i * 3] = tempColor.r;
       colors[i * 3 + 1] = tempColor.g;
@@ -243,15 +266,15 @@ export class IslandWorld {
     }
 
     geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    this.geometries.push(geom);
 
-    const mat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.96,
-      metalness: 0.0,
-      flatShading: true,
-    });
-    this.materials.push(mat);
+    const mat = this.ab.trackMat(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.96,
+        metalness: 0.0,
+        flatShading: true,
+      }),
+    );
 
     const terrainMesh = new THREE.Mesh(geom, mat);
     terrainMesh.receiveShadow = true;
@@ -259,24 +282,21 @@ export class IslandWorld {
     terrainMesh.name = 'IslandTerrain';
     this.group.add(terrainMesh);
 
-    // Exact shared vertices/indices for Rapier static trimesh collider.
     physics.createStaticTrimesh(positions, indices);
   }
 
   private buildWaterPlane(): void {
-    const geom = new THREE.PlaneGeometry(340, 340, 1, 1);
+    const geom = this.ab.trackGeom(new THREE.PlaneGeometry(340, 340, 1, 1));
     geom.rotateX(-Math.PI * 0.5);
-    this.geometries.push(geom);
-
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x3b6d7e,
-      roughness: 0.32,
-      metalness: 0.12,
-      transparent: true,
-      opacity: 0.84,
-    });
-    this.materials.push(mat);
-
+    const mat = this.ab.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x3b6d7e,
+        roughness: 0.32,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 0.84,
+      }),
+    );
     const water = new THREE.Mesh(geom, mat);
     water.position.y = WATER_LEVEL_Y;
     water.receiveShadow = true;
@@ -284,41 +304,7 @@ export class IslandWorld {
     this.group.add(water);
   }
 
-  private makeMat(hex: number, roughness = 0.86, metalness = 0.03): THREE.MeshStandardMaterial {
-    const mat = new THREE.MeshStandardMaterial({ color: hex, roughness, metalness });
-    this.materials.push(mat);
-    return mat;
-  }
-
-  private addBoxMesh(
-    w: number,
-    h: number,
-    d: number,
-    mat: THREE.Material,
-    parent: THREE.Object3D,
-    x = 0,
-    y = 0,
-    z = 0,
-  ): THREE.Mesh {
-    const geom = new THREE.BoxGeometry(w, h, d);
-    this.geometries.push(geom);
-    const mesh = new THREE.Mesh(geom, mat);
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
-    return mesh;
-  }
-
   private buildStructures(physics: PhysicsWorld): void {
-    const roofSlateMat = this.makeMat(0x4b5c69, 0.82);
-    const roofClayMat = this.makeMat(0x9e5b43, 0.82);
-    const stoneMat = this.makeMat(0x888b87, 0.9);
-    const woodDarkMat = this.makeMat(0x5c432e, 0.88);
-    const creamMat = this.makeMat(0xe0dacb, 0.85);
-    const tealBandMat = this.makeMat(0x4c7c85, 0.78);
-    const sailMat = this.makeMat(0xece4d0, 0.9);
-
     for (const s of ISLAND_STRUCTURES) {
       const root = new THREE.Group();
       root.name = `${s.id} (${s.assetId})`;
@@ -326,239 +312,60 @@ export class IslandWorld {
       root.rotation.y = s.yawRad;
       this.group.add(root);
 
-      const baseMat = this.makeMat(s.color, 0.86);
-
       switch (s.kind) {
         case 'pier':
+          buildPierSection(this.ab, root, s.size.x, s.size.z);
+          break;
         case 'boardwalk':
-          this.addBoxMesh(s.size.x, s.size.y, s.size.z, baseMat, root, 0, s.size.y * 0.5, 0);
-          // Corner posts reaching into water.
-          for (const sx of [-1, 1]) {
-            for (const sz of [-1, 1]) {
-              this.addBoxMesh(
-                0.28,
-                2.2,
-                0.28,
-                woodDarkMat,
-                root,
-                sx * (s.size.x * 0.5 - 0.25),
-                -0.65,
-                sz * (s.size.z * 0.5 - 0.4),
-              );
-            }
-          }
+          buildPierSection(this.ab, root, s.size.x, s.size.z);
           break;
-
         case 'ferry':
+          buildBoat(this.ab, root, 1.45, true);
+          break;
         case 'rowboat':
-          this.addBoxMesh(s.size.x, 0.55, s.size.z, baseMat, root, 0, 0.05, 0);
-          if (s.kind === 'ferry') {
-            this.addBoxMesh(s.size.x * 0.72, 1.35, s.size.z * 0.42, woodDarkMat, root, 0, 0.95, 0);
-          }
+          buildBoat(this.ab, root, 1.0, false);
           break;
-
-        case 'well': {
-          const rimGeom = new THREE.CylinderGeometry(1.0, 1.05, 0.95, 10);
-          this.geometries.push(rimGeom);
-          const rim = new THREE.Mesh(rimGeom, stoneMat);
-          rim.position.y = 0.48;
-          rim.castShadow = true;
-          rim.receiveShadow = true;
-          root.add(rim);
-          this.addBoxMesh(0.14, 1.8, 0.14, woodDarkMat, root, -0.82, 1.4, 0);
-          this.addBoxMesh(0.14, 1.8, 0.14, woodDarkMat, root, 0.82, 1.4, 0);
-          const roofGeom = new THREE.ConeGeometry(1.5, 0.95, 4);
-          this.geometries.push(roofGeom);
-          const roof = new THREE.Mesh(roofGeom, roofClayMat);
-          roof.position.y = 2.6;
-          roof.rotation.y = Math.PI * 0.25;
-          roof.castShadow = true;
-          root.add(roof);
+        case 'well':
+          buildWell(this.ab, root);
           break;
-        }
-
         case 'cottage':
+          buildCottage(this.ab, root);
+          break;
         case 'bakery':
+          buildBakery(this.ab, root);
+          break;
+        case 'orchard-shed':
+          buildOrchardShed(this.ab, root);
+          break;
+        case 'windmill':
+          this.windmillSails = buildWindmill(this.ab, root);
+          break;
+        case 'windmill-crank':
+          buildWindmillCrank(this.ab, root);
+          break;
+        case 'chapel-ruins':
+          buildChapelRuins(this.ab, root);
+          break;
+        case 'chapel-mirror':
+          buildChapelMirror(this.ab, root);
+          break;
+        case 'lighthouse':
+          this.lighthouseBeam = buildLighthouse(this.ab, root);
+          break;
         case 'keeper-cottage':
-        case 'orchard-shed': {
-          const bodyH = s.size.y * 0.56;
-          const roofH = s.size.y * 0.44;
-          const skirt = 1.4;
-          this.addBoxMesh(
-            s.size.x,
-            bodyH + skirt,
-            s.size.z,
-            creamMat,
+          buildKeeperCottage(this.ab, root);
+          break;
+        default:
+          this.ab.box(
             root,
+            s.size.x,
+            s.size.y,
+            s.size.z,
+            this.ab.mat(s.color),
             0,
-            (bodyH - skirt) * 0.5,
+            s.size.y * 0.5,
             0,
           );
-          const roofGeom = new THREE.ConeGeometry(Math.max(s.size.x, s.size.z) * 0.76, roofH, 4);
-          this.geometries.push(roofGeom);
-          const roof = new THREE.Mesh(roofGeom, s.kind === 'bakery' ? roofClayMat : roofSlateMat);
-          roof.position.y = bodyH + roofH * 0.5;
-          roof.rotation.y = Math.PI * 0.25;
-          roof.castShadow = true;
-          roof.receiveShadow = true;
-          root.add(roof);
-          if (s.kind === 'bakery') {
-            // Side bread oven annex matching Bakery_cottage_game_asset.
-            this.addBoxMesh(2.0, 2.0, 2.2, roofClayMat, root, s.size.x * 0.5 + 0.9, 1.0, 0);
-            this.addBoxMesh(
-              s.size.x * 0.65,
-              0.22,
-              1.35,
-              roofClayMat,
-              root,
-              0,
-              2.35,
-              s.size.z * 0.5 + 0.6,
-            );
-          }
-          break;
-        }
-
-        case 'windmill': {
-          const skirt = 1.6;
-          const towerGeom = new THREE.CylinderGeometry(2.0, 3.0, 8.2 + skirt, 10);
-          this.geometries.push(towerGeom);
-          const tower = new THREE.Mesh(towerGeom, baseMat);
-          tower.position.y = (8.2 - skirt) * 0.5;
-          tower.castShadow = true;
-          tower.receiveShadow = true;
-          root.add(tower);
-
-          const capGeom = new THREE.ConeGeometry(2.6, 3.0, 10);
-          this.geometries.push(capGeom);
-          const cap = new THREE.Mesh(capGeom, roofClayMat);
-          cap.position.y = 9.5;
-          cap.castShadow = true;
-          root.add(cap);
-
-          const balconyGeom = new THREE.CylinderGeometry(2.9, 2.9, 0.25, 10);
-          this.geometries.push(balconyGeom);
-          const balcony = new THREE.Mesh(balconyGeom, woodDarkMat);
-          balcony.position.y = 3.5;
-          root.add(balcony);
-
-          // Slowly turning 4-blade sails silhouette.
-          const sails = new THREE.Group();
-          sails.position.set(0, 7.6, 2.45);
-          for (let i = 0; i < 4; i += 1) {
-            const bladeGroup = new THREE.Group();
-            bladeGroup.rotation.z = (i * Math.PI) / 2 + Math.PI / 4;
-            this.addBoxMesh(0.2, 4.6, 0.16, woodDarkMat, bladeGroup, 0, 2.4, 0);
-            this.addBoxMesh(0.95, 3.4, 0.06, sailMat, bladeGroup, 0.5, 2.8, 0.06);
-            sails.add(bladeGroup);
-          }
-          root.add(sails);
-          this.windmillSails = sails;
-          break;
-        }
-
-        case 'windmill-crank':
-          this.addBoxMesh(s.size.x, s.size.y * 0.75, 0.45, woodDarkMat, root, 0, 0.55, 0);
-          this.addBoxMesh(0.9, 0.9, 0.12, baseMat, root, 0, 0.95, 0.25);
-          break;
-
-        case 'chapel-ruins': {
-          // Open ruined shell: front arch gable, side broken walls, rear wall — easy camera clearance!
-          this.addBoxMesh(9.2, 0.4, 11.5, stoneMat, root, 0, 0.2, 0); // floor slab
-          // Side walls
-          this.addBoxMesh(0.9, 4.4, 10.6, stoneMat, root, -4.15, 2.4, 0);
-          this.addBoxMesh(0.9, 3.2, 10.6, stoneMat, root, 4.15, 1.8, 0);
-          // Front gable flanking a 3.2 m wide open entrance arch
-          this.addBoxMesh(2.9, 6.2, 0.95, stoneMat, root, -3.15, 3.3, 5.25);
-          this.addBoxMesh(2.9, 6.2, 0.95, stoneMat, root, 3.15, 3.3, 5.25);
-          this.addBoxMesh(4.0, 2.0, 0.95, stoneMat, root, 0, 6.2, 5.25);
-          // Rear sanctuary broken wall
-          this.addBoxMesh(9.2, 5.2, 0.95, stoneMat, root, 0, 2.8, -5.25);
-          break;
-        }
-
-        case 'chapel-mirror': {
-          const pedGeom = new THREE.CylinderGeometry(0.45, 0.58, 1.15, 8);
-          this.geometries.push(pedGeom);
-          const ped = new THREE.Mesh(pedGeom, stoneMat);
-          ped.position.y = 0.58;
-          ped.castShadow = true;
-          root.add(ped);
-          this.addBoxMesh(0.9, 0.9, 0.16, baseMat, root, 0, 1.6, 0);
-          const glassMat = this.makeMat(0xaad0de, 0.15, 0.8);
-          this.addBoxMesh(0.7, 0.7, 0.19, glassMat, root, 0, 1.6, 0);
-          break;
-        }
-
-        case 'lighthouse': {
-          const lowerGeom = new THREE.CylinderGeometry(2.05, 2.6, 7.0, 12);
-          this.geometries.push(lowerGeom);
-          const lower = new THREE.Mesh(lowerGeom, creamMat);
-          lower.position.y = 3.5;
-          lower.castShadow = true;
-          lower.receiveShadow = true;
-          root.add(lower);
-
-          const bandGeom = new THREE.CylinderGeometry(1.78, 2.05, 3.0, 12);
-          this.geometries.push(bandGeom);
-          const band = new THREE.Mesh(bandGeom, tealBandMat);
-          band.position.y = 8.5;
-          band.castShadow = true;
-          root.add(band);
-
-          const upperGeom = new THREE.CylinderGeometry(1.65, 1.78, 2.6, 12);
-          this.geometries.push(upperGeom);
-          const upper = new THREE.Mesh(upperGeom, creamMat);
-          upper.position.y = 11.3;
-          upper.castShadow = true;
-          root.add(upper);
-
-          const galleryGeom = new THREE.CylinderGeometry(2.25, 2.15, 0.35, 12);
-          this.geometries.push(galleryGeom);
-          const gallery = new THREE.Mesh(galleryGeom, roofSlateMat);
-          gallery.position.y = 12.6;
-          root.add(gallery);
-
-          const lanternRoomGeom = new THREE.CylinderGeometry(1.15, 1.15, 2.0, 10);
-          this.geometries.push(lanternRoomGeom);
-          const lanternMat = this.makeMat(0xffe1a0, 0.25, 0.1);
-          lanternMat.emissive.setHex(0xffb84d);
-          lanternMat.emissiveIntensity = 0.7;
-          const lanternRoom = new THREE.Mesh(lanternRoomGeom, lanternMat);
-          lanternRoom.position.y = 13.8;
-          root.add(lanternRoom);
-
-          const domeGeom = new THREE.ConeGeometry(1.5, 1.6, 10);
-          this.geometries.push(domeGeom);
-          const dome = new THREE.Mesh(domeGeom, roofSlateMat);
-          dome.position.y = 15.6;
-          root.add(dome);
-
-          // Rotating beam cone (visible once L5 is lit).
-          const beamGroup = new THREE.Group();
-          beamGroup.position.set(0, 13.8, 0);
-          const beamGeom = new THREE.ConeGeometry(4.5, 36, 12, 1, true);
-          beamGeom.translate(0, -18, 0);
-          beamGeom.rotateX(Math.PI * 0.5);
-          this.geometries.push(beamGeom);
-          const beamMat = new THREE.MeshBasicMaterial({
-            color: 0xffe69c,
-            transparent: true,
-            opacity: 0.14,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-          });
-          this.materials.push(beamMat);
-          const beam = new THREE.Mesh(beamGeom, beamMat);
-          beamGroup.add(beam);
-          beamGroup.visible = false;
-          root.add(beamGroup);
-          this.lighthouseBeam = beamGroup;
-          break;
-        }
-
-        default:
-          this.addBoxMesh(s.size.x, s.size.y, s.size.z, baseMat, root, 0, s.size.y * 0.5, 0);
           break;
       }
 
@@ -571,7 +378,6 @@ export class IslandWorld {
   private addStructureCollider(physics: PhysicsWorld, s: StructureDef): void {
     let collider: RAPIER.Collider;
     if (s.kind === 'chapel-ruins') {
-      // Hollow walkable shell so player can enter the ruined chapel nave cleanly.
       const base = { x: s.position.x, y: s.position.y, z: s.position.z };
       physics.createStaticBox({
         halfExtents: { x: 4.6, y: 0.2, z: 5.75 },
@@ -624,15 +430,17 @@ export class IslandWorld {
   }
 
   private buildBoardwalkAndSteppingStones(physics: PhysicsWorld): void {
-    // 1. Instanced boardwalk segments connecting marsh west bank -> L3 hub -> north exit.
     const segCount = BOARDWALK_POINTS.length - 1;
-    const deckGeom = new THREE.BoxGeometry(2.6, 0.25, 1.0);
-    this.geometries.push(deckGeom);
-    const woodMat = this.makeMat(0x806346, 0.9);
+    const deckGeom = this.ab.trackGeom(new THREE.BoxGeometry(2.6, 0.24, 1.0));
+    const woodMat = this.ab.mat(PALETTE.woodWeathered, 0.9);
+    const postMat = this.ab.mat(PALETTE.timber, 0.9);
     const inst = new THREE.InstancedMesh(deckGeom, woodMat, segCount);
     inst.castShadow = true;
     inst.receiveShadow = true;
-    inst.name = 'MarshBoardwalkInstanced';
+
+    const postGeom = this.ab.trackGeom(new THREE.CylinderGeometry(0.11, 0.13, 1.65, 6));
+    const postsInst = new THREE.InstancedMesh(postGeom, postMat, BOARDWALK_POINTS.length * 2);
+    postsInst.castShadow = true;
 
     const dummy = new THREE.Object3D();
     for (let i = 0; i < segCount; i += 1) {
@@ -657,32 +465,52 @@ export class IslandWorld {
         rotationEuler: { x: 0, y: yaw, z: 0 },
       });
     }
-    inst.instanceMatrix.needsUpdate = true;
-    this.group.add(inst);
 
-    // 2. Instanced stepping stones (marked unsafeSurface so falling returns to boardwalk/bank).
-    const stoneGeom = new THREE.CylinderGeometry(0.75, 0.85, 1.4, 8);
-    this.geometries.push(stoneGeom);
-    const stoneMat = this.makeMat(0x7c847d, 0.9);
-    const stoneInst = new THREE.InstancedMesh(stoneGeom, stoneMat, STEPPING_STONES.length);
+    // Side railing posts along boardwalk waypoints.
+    for (let i = 0; i < BOARDWALK_POINTS.length; i += 1) {
+      const cur = BOARDWALK_POINTS[i];
+      const prev = BOARDWALK_POINTS[Math.max(0, i - 1)];
+      const next = BOARDWALK_POINTS[Math.min(BOARDWALK_POINTS.length - 1, i + 1)];
+      if (!cur || !prev || !next) continue;
+      const tx = next.x - prev.x;
+      const tz = next.z - prev.z;
+      const tLen = Math.hypot(tx, tz) || 1;
+      const nx = -tz / tLen;
+      const nz = tx / tLen;
+      for (let s = 0; s < 2; s += 1) {
+        const sign = s === 0 ? -1 : 1;
+        dummy.position.set(cur.x + nx * 1.18 * sign, 0.65, cur.z + nz * 1.18 * sign);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        postsInst.setMatrixAt(i * 2 + s, dummy.matrix);
+      }
+    }
+
+    inst.instanceMatrix.needsUpdate = true;
+    postsInst.instanceMatrix.needsUpdate = true;
+    this.group.add(inst, postsInst);
+
+    // Instanced stepping stones (marked unsafeSurface).
+    const stoneGeom = this.ab.trackGeom(new THREE.CylinderGeometry(0.75, 0.85, 1.4, 8));
+    const stoneInst = new THREE.InstancedMesh(
+      stoneGeom,
+      this.ab.mat(PALETTE.stoneMoss, 0.92),
+      STEPPING_STONES.length,
+    );
     stoneInst.castShadow = true;
     stoneInst.receiveShadow = true;
-    stoneInst.name = 'MarshSteppingStonesInstanced';
 
     for (let i = 0; i < STEPPING_STONES.length; i += 1) {
       const st = STEPPING_STONES[i];
       if (!st) continue;
       dummy.position.set(st.x, -0.35, st.z);
       dummy.rotation.set(0, i * 0.7, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.setScalar(1);
       dummy.updateMatrix();
       stoneInst.setMatrixAt(i, dummy.matrix);
 
-      const col = physics.createStaticCylinder(0.75, 0.7, {
-        x: st.x,
-        y: -0.35,
-        z: st.z,
-      });
+      const col = physics.createStaticCylinder(0.75, 0.7, { x: st.x, y: -0.35, z: st.z });
       this.unsafeColliderHandles.add(col.handle);
     }
     stoneInst.instanceMatrix.needsUpdate = true;
@@ -697,141 +525,249 @@ export class IslandWorld {
       const count = cluster.instances.length;
       if (count === 0) continue;
 
-      if (cluster.kind === 'pine' || cluster.kind === 'apple') {
-        const trunkGeom = new THREE.CylinderGeometry(0.24, 0.36, 2.2, 6);
-        this.geometries.push(trunkGeom);
-        const trunkMat = this.makeMat(0x634832, 0.92);
-        const trunks = new THREE.InstancedMesh(trunkGeom, trunkMat, count);
+      if (cluster.kind === 'pine') {
+        // Multi-tiered evergreen pine silhouette matching Pine_tree_game_asset.
+        const trunkGeom = this.ab.trackGeom(new THREE.CylinderGeometry(0.22, 0.42, 2.4, 7));
+        const tier1Geom = this.ab.trackGeom(new THREE.ConeGeometry(2.15, 2.6, 8));
+        const tier2Geom = this.ab.trackGeom(new THREE.ConeGeometry(1.7, 2.35, 8));
+        const tier3Geom = this.ab.trackGeom(new THREE.ConeGeometry(1.15, 2.1, 8));
+        const trunks = new THREE.InstancedMesh(trunkGeom, this.ab.mat(PALETTE.timber, 0.92), count);
+        const pineMat = this.ab.mat(PALETTE.foliagePine, 0.88);
+        const t1 = new THREE.InstancedMesh(tier1Geom, pineMat, count);
+        const t2 = new THREE.InstancedMesh(tier2Geom, pineMat, count);
+        const t3 = new THREE.InstancedMesh(tier3Geom, pineMat, count);
         trunks.castShadow = true;
-        trunks.receiveShadow = true;
-
-        const crownGeom =
-          cluster.kind === 'pine'
-            ? new THREE.ConeGeometry(1.9, 5.2, 7)
-            : new THREE.IcosahedronGeometry(1.95, 0);
-        this.geometries.push(crownGeom);
-        const crownMat = this.makeMat(cluster.kind === 'pine' ? 0x3b634b : 0x5c8549, 0.88);
-        const crowns = new THREE.InstancedMesh(crownGeom, crownMat, count);
-        crowns.castShadow = true;
-        crowns.receiveShadow = true;
+        t1.castShadow = true;
+        t2.castShadow = true;
+        t3.castShadow = true;
 
         for (let i = 0; i < count; i += 1) {
-          const t = cluster.instances[i];
-          if (!t) continue;
-          dummy.position.set(t.position.x, t.position.y + 1.1 * t.scale, t.position.z);
-          dummy.rotation.set(0, t.rotationY, 0);
-          dummy.scale.setScalar(t.scale);
+          const it = cluster.instances[i];
+          if (!it) continue;
+          const s = it.scale;
+          dummy.rotation.set(0, it.rotationY, 0);
+          dummy.scale.setScalar(s);
+
+          dummy.position.set(it.position.x, it.position.y + 1.15 * s, it.position.z);
           dummy.updateMatrix();
           trunks.setMatrixAt(i, dummy.matrix);
 
-          dummy.position.set(
-            t.position.x,
-            t.position.y + (cluster.kind === 'pine' ? 4.3 : 3.2) * t.scale,
-            t.position.z,
-          );
+          dummy.position.set(it.position.x, it.position.y + 2.6 * s, it.position.z);
           dummy.updateMatrix();
-          crowns.setMatrixAt(i, dummy.matrix);
+          t1.setMatrixAt(i, dummy.matrix);
 
-          if (cluster.collides) {
-            physics.createStaticCylinder(
-              (cluster.colliderRadius ?? 0.45) * t.scale,
-              (cluster.colliderHeight ?? 4.0) * 0.5 * t.scale,
-              {
-                x: t.position.x,
-                y: t.position.y + (cluster.colliderHeight ?? 4.0) * 0.5 * t.scale,
-                z: t.position.z,
-              },
+          dummy.position.set(it.position.x, it.position.y + 4.1 * s, it.position.z);
+          dummy.updateMatrix();
+          t2.setMatrixAt(i, dummy.matrix);
+
+          dummy.position.set(it.position.x, it.position.y + 5.45 * s, it.position.z);
+          dummy.updateMatrix();
+          t3.setMatrixAt(i, dummy.matrix);
+
+          physics.createStaticCylinder(0.55 * s, 3.25 * s, {
+            x: it.position.x,
+            y: it.position.y + 3.25 * s,
+            z: it.position.z,
+          });
+        }
+        trunks.instanceMatrix.needsUpdate = true;
+        t1.instanceMatrix.needsUpdate = true;
+        t2.instanceMatrix.needsUpdate = true;
+        t3.instanceMatrix.needsUpdate = true;
+        this.group.add(trunks, t1, t2, t3);
+      } else if (cluster.kind === 'apple') {
+        // Multi-cluster apple tree canopy + visible red apples!
+        const trunkGeom = this.ab.trackGeom(new THREE.CylinderGeometry(0.24, 0.44, 2.35, 7));
+        const crownGeom = this.ab.trackGeom(new THREE.IcosahedronGeometry(1.35, 0));
+        const appleGeom = this.ab.trackGeom(new THREE.SphereGeometry(0.22, 6, 4));
+        const trunks = new THREE.InstancedMesh(trunkGeom, this.ab.mat(PALETTE.timber, 0.92), count);
+        const crowns = new THREE.InstancedMesh(
+          crownGeom,
+          this.ab.mat(PALETTE.foliageApple, 0.86),
+          count * 3,
+        );
+        const apples = new THREE.InstancedMesh(
+          appleGeom,
+          this.ab.mat(PALETTE.apple, 0.65),
+          count * 4,
+        );
+        trunks.castShadow = true;
+        crowns.castShadow = true;
+
+        const crownOffsets: [number, number, number, number][] = [
+          [0, 3.35, 0, 1.15],
+          [-0.95, 2.75, 0.45, 0.85],
+          [0.9, 2.8, -0.5, 0.88],
+        ];
+        const appleOffsets: [number, number, number][] = [
+          [-1.15, 2.7, 1.0],
+          [1.05, 2.85, 0.85],
+          [0.25, 3.7, -1.2],
+          [-0.45, 2.6, -1.15],
+        ];
+
+        for (let i = 0; i < count; i += 1) {
+          const it = cluster.instances[i];
+          if (!it) continue;
+          const s = it.scale;
+          dummy.rotation.set(0, it.rotationY, 0);
+          dummy.scale.setScalar(s);
+          dummy.position.set(it.position.x, it.position.y + 1.1 * s, it.position.z);
+          dummy.updateMatrix();
+          trunks.setMatrixAt(i, dummy.matrix);
+
+          crownOffsets.forEach(([ox, oy, oz, cs], ci) => {
+            dummy.position.set(
+              it.position.x + ox * s,
+              it.position.y + oy * s,
+              it.position.z + oz * s,
             );
-          }
+            dummy.scale.setScalar(s * cs);
+            dummy.updateMatrix();
+            crowns.setMatrixAt(i * 3 + ci, dummy.matrix);
+          });
+
+          appleOffsets.forEach(([ox, oy, oz], ai) => {
+            dummy.position.set(
+              it.position.x + ox * s,
+              it.position.y + oy * s,
+              it.position.z + oz * s,
+            );
+            dummy.scale.setScalar(s);
+            dummy.updateMatrix();
+            apples.setMatrixAt(i * 4 + ai, dummy.matrix);
+          });
+
+          physics.createStaticCylinder(0.45 * s, 2.25 * s, {
+            x: it.position.x,
+            y: it.position.y + 2.25 * s,
+            z: it.position.z,
+          });
         }
         trunks.instanceMatrix.needsUpdate = true;
         crowns.instanceMatrix.needsUpdate = true;
-        this.group.add(trunks, crowns);
+        apples.instanceMatrix.needsUpdate = true;
+        this.group.add(trunks, crowns, apples);
       } else if (cluster.kind === 'marsh-tree') {
-        const geom = new THREE.CylinderGeometry(0.18, 0.52, 5.2, 6);
-        this.geometries.push(geom);
-        const mat = this.makeMat(0x524c44, 0.94);
-        const mesh = new THREE.InstancedMesh(geom, mat, count);
-        mesh.castShadow = true;
+        // Gnarled leafless dead trees with forked branches matching Dead_marsh_tree_asset.
+        const trunkGeom = this.ab.trackGeom(new THREE.CylinderGeometry(0.18, 0.56, 5.2, 6));
+        const branchGeom = this.ab.trackGeom(new THREE.CylinderGeometry(0.06, 0.16, 2.4, 5));
+        const mat = this.ab.mat(PALETTE.deadWood, 0.94);
+        const trunks = new THREE.InstancedMesh(trunkGeom, mat, count);
+        const branches = new THREE.InstancedMesh(branchGeom, mat, count * 2);
+        trunks.castShadow = true;
+
         for (let i = 0; i < count; i += 1) {
-          const t = cluster.instances[i];
-          if (!t) continue;
-          dummy.position.set(t.position.x, t.position.y + 2.5 * t.scale, t.position.z);
-          dummy.rotation.set(0.08, t.rotationY, 0.05);
-          dummy.scale.setScalar(t.scale);
+          const it = cluster.instances[i];
+          if (!it) continue;
+          const s = it.scale;
+          dummy.position.set(it.position.x, it.position.y + 2.5 * s, it.position.z);
+          dummy.rotation.set(0.08, it.rotationY, 0.05);
+          dummy.scale.setScalar(s);
           dummy.updateMatrix();
-          mesh.setMatrixAt(i, dummy.matrix);
-          if (cluster.collides) {
-            physics.createStaticCylinder(0.45 * t.scale, 2.5 * t.scale, {
-              x: t.position.x,
-              y: t.position.y + 2.5 * t.scale,
-              z: t.position.z,
-            });
-          }
+          trunks.setMatrixAt(i, dummy.matrix);
+
+          dummy.position.set(it.position.x + 0.65 * s, it.position.y + 4.4 * s, it.position.z);
+          dummy.rotation.set(0.3, it.rotationY, -0.78);
+          dummy.updateMatrix();
+          branches.setMatrixAt(i * 2, dummy.matrix);
+
+          dummy.position.set(
+            it.position.x - 0.55 * s,
+            it.position.y + 3.9 * s,
+            it.position.z + 0.3 * s,
+          );
+          dummy.rotation.set(-0.25, it.rotationY, 0.85);
+          dummy.updateMatrix();
+          branches.setMatrixAt(i * 2 + 1, dummy.matrix);
+
+          physics.createStaticCylinder(0.45 * s, 2.5 * s, {
+            x: it.position.x,
+            y: it.position.y + 2.5 * s,
+            z: it.position.z,
+          });
         }
-        mesh.instanceMatrix.needsUpdate = true;
-        this.group.add(mesh);
+        trunks.instanceMatrix.needsUpdate = true;
+        branches.instanceMatrix.needsUpdate = true;
+        this.group.add(trunks, branches);
       } else if (cluster.kind === 'rock') {
-        const geom = new THREE.DodecahedronGeometry(1.35, 0);
-        this.geometries.push(geom);
-        const mat = this.makeMat(0x73797d, 0.92);
-        const mesh = new THREE.InstancedMesh(geom, mat, count);
+        const geom = this.ab.trackGeom(new THREE.DodecahedronGeometry(1.35, 0));
+        const mesh = new THREE.InstancedMesh(geom, this.ab.mat(PALETTE.stoneDark, 0.92), count);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         for (let i = 0; i < count; i += 1) {
-          const t = cluster.instances[i];
-          if (!t) continue;
-          dummy.position.set(t.position.x, t.position.y + 0.55 * t.scale, t.position.z);
-          dummy.rotation.set(0.15, t.rotationY, -0.1);
-          dummy.scale.set(t.scale * 1.15, t.scale * 0.85, t.scale);
+          const it = cluster.instances[i];
+          if (!it) continue;
+          dummy.position.set(it.position.x, it.position.y + 0.55 * it.scale, it.position.z);
+          dummy.rotation.set(0.15, it.rotationY, -0.1);
+          dummy.scale.set(it.scale * 1.15, it.scale * 0.85, it.scale);
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
-          if (cluster.collides) {
-            const col = physics.createStaticCylinder(1.2 * t.scale, 0.9 * t.scale, {
-              x: t.position.x,
-              y: t.position.y + 0.7 * t.scale,
-              z: t.position.z,
-            });
-            this.unsafeColliderHandles.add(col.handle);
-          }
+          const col = physics.createStaticCylinder(1.2 * it.scale, 0.9 * it.scale, {
+            x: it.position.x,
+            y: it.position.y + 0.7 * it.scale,
+            z: it.position.z,
+          });
+          this.unsafeColliderHandles.add(col.handle);
         }
         mesh.instanceMatrix.needsUpdate = true;
         this.group.add(mesh);
       } else if (cluster.kind === 'reed') {
-        const geom = new THREE.ConeGeometry(0.42, 1.35, 5);
-        this.geometries.push(geom);
-        const mat = this.makeMat(0x637d53, 0.9);
-        const mesh = new THREE.InstancedMesh(geom, mat, count);
+        const geom = this.ab.trackGeom(new THREE.ConeGeometry(0.42, 1.35, 5));
+        const mesh = new THREE.InstancedMesh(geom, this.ab.mat(PALETTE.foliageMarsh, 0.9), count);
         for (let i = 0; i < count; i += 1) {
-          const t = cluster.instances[i];
-          if (!t) continue;
-          dummy.position.set(t.position.x, t.position.y + 0.55 * t.scale, t.position.z);
-          dummy.rotation.set(0, t.rotationY, 0);
-          dummy.scale.setScalar(t.scale);
+          const it = cluster.instances[i];
+          if (!it) continue;
+          dummy.position.set(it.position.x, it.position.y + 0.55 * it.scale, it.position.z);
+          dummy.rotation.set(0, it.rotationY, 0);
+          dummy.scale.setScalar(it.scale);
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
         }
         mesh.instanceMatrix.needsUpdate = true;
         this.group.add(mesh);
       } else {
-        // Fence segments
-        const geom = new THREE.BoxGeometry(2.4, 1.0, 0.22);
-        this.geometries.push(geom);
-        const mat = this.makeMat(0x6f553b, 0.9);
-        const mesh = new THREE.InstancedMesh(geom, mat, count);
+        // Multi-part wooden rail fence merged once into 1 InstancedMesh!
+        const fenceParts: THREE.BufferGeometry[] = [];
+        const addFenceBox = (
+          w: number,
+          h: number,
+          d: number,
+          x: number,
+          y: number,
+          rz = 0,
+        ): void => {
+          const bg = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+          bg.rotateZ(rz);
+          bg.translate(x, y, 0);
+          bg.deleteAttribute('uv');
+          bg.computeVertexNormals();
+          fenceParts.push(bg);
+        };
+        addFenceBox(0.16, 1.15, 0.16, -1.1, 0.55);
+        addFenceBox(0.16, 1.15, 0.16, 0, 0.55);
+        addFenceBox(0.16, 1.15, 0.16, 1.1, 0.55);
+        addFenceBox(2.4, 0.12, 0.1, 0, 0.92);
+        addFenceBox(2.4, 0.12, 0.1, 0, 0.48);
+        addFenceBox(1.18, 0.08, 0.08, -0.55, 0.7, 0.36);
+        addFenceBox(1.18, 0.08, 0.08, 0.55, 0.7, -0.36);
+        const fenceGeom = this.ab.trackGeom(mergeGeometries(fenceParts, false));
+        for (const p of fenceParts) p.dispose();
+
+        const mesh = new THREE.InstancedMesh(fenceGeom, this.ab.mat(PALETTE.timber, 0.9), count);
         mesh.castShadow = true;
         for (let i = 0; i < count; i += 1) {
-          const t = cluster.instances[i];
-          if (!t) continue;
-          dummy.position.set(t.position.x, t.position.y + 0.5, t.position.z);
-          dummy.rotation.set(0, t.rotationY, 0);
+          const it = cluster.instances[i];
+          if (!it) continue;
+          dummy.position.set(it.position.x, it.position.y, it.position.z);
+          dummy.rotation.set(0, it.rotationY, 0);
           dummy.scale.setScalar(1);
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
           physics.createStaticBox({
             halfExtents: { x: 1.2, y: 0.55, z: 0.14 },
-            position: { x: t.position.x, y: t.position.y + 0.5, z: t.position.z },
-            rotationEuler: { x: 0, y: t.rotationY, z: 0 },
+            position: { x: it.position.x, y: it.position.y + 0.5, z: it.position.z },
+            rotationEuler: { x: 0, y: it.rotationY, z: 0 },
           });
         }
         mesh.instanceMatrix.needsUpdate = true;
@@ -841,74 +777,53 @@ export class IslandWorld {
   }
 
   private buildLamps(physics: PhysicsWorld): void {
-    const postMat = this.makeMat(0x3a4046, 0.55, 0.45);
-    const stoneMat = this.makeMat(0x7c7f7c, 0.9);
-
     for (const def of ISLAND_LAMPS) {
       const root = new THREE.Group();
       root.name = `${def.id} (${def.assetId})`;
       root.position.set(def.position.x, def.position.y, def.position.z);
       this.group.add(root);
 
-      this.addBoxMesh(0.85, 0.7, 0.85, stoneMat, root, 0, 0.35, 0);
-      this.addBoxMesh(
-        0.22,
-        def.height - 1.2,
-        0.22,
-        postMat,
-        root,
-        0,
-        0.7 + (def.height - 1.2) * 0.5,
-        0,
-      );
+      let built: { bulbMat: THREE.MeshStandardMaterial; halo: THREE.Mesh };
+      switch (def.id) {
+        case 'L1':
+          built = buildVillageLamp(this.ab, root);
+          break;
+        case 'L2':
+          built = buildOrchardLamp(this.ab, root);
+          break;
+        case 'L3':
+          built = buildMarshLamp(this.ab, root);
+          break;
+        case 'L4':
+          built = buildChapelLamp(this.ab, root);
+          break;
+        case 'L5':
+          built = buildLighthouseLamp(this.ab, root);
+          break;
+      }
 
-      const bulbGeom = new THREE.OctahedronGeometry(0.45, 0);
-      this.geometries.push(bulbGeom);
-      const bulbMat = new THREE.MeshStandardMaterial({
-        color: 0x62707a,
-        roughness: 0.35,
-        metalness: 0.1,
-      });
-      this.materials.push(bulbMat);
-      const bulb = new THREE.Mesh(bulbGeom, bulbMat);
-      bulb.position.y = def.height - 0.15;
-      root.add(bulb);
-
-      const haloGeom = new THREE.SphereGeometry(1.15, 10, 8);
-      this.geometries.push(haloGeom);
-      const haloMat = new THREE.MeshBasicMaterial({
-        color: 0xffc864,
-        transparent: true,
-        opacity: 0.22,
-        depthWrite: false,
-      });
-      this.materials.push(haloMat);
-      const halo = new THREE.Mesh(haloGeom, haloMat);
-      halo.position.y = def.height - 0.15;
-      halo.visible = false;
-      root.add(halo);
-
-      const col = physics.createStaticCylinder(0.42, def.height * 0.5, {
+      const col = physics.createStaticCylinder(0.45, def.height * 0.5, {
         x: def.position.x,
         y: def.position.y + def.height * 0.5,
         z: def.position.z,
       });
       this.unsafeColliderHandles.add(col.handle);
-
-      this.lampVisuals.set(def.id, { def, bulbMat, halo });
+      this.lampBulbMaterials.add(built.bulbMat);
+      this.lampVisuals.set(def.id, { def, bulbMat: built.bulbMat, halo: built.halo });
     }
   }
 
   private buildFogBarriers(physics: PhysicsWorld): void {
-    const fogMat = new THREE.MeshBasicMaterial({
-      color: 0xdbe7ee,
-      transparent: true,
-      opacity: 0.62,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    this.materials.push(fogMat);
-    const postMat = this.makeMat(0x4c5660, 0.85);
+    const fogMat = this.ab.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xdbe7ee,
+        transparent: true,
+        opacity: 0.62,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const postMat = this.ab.mat(PALETTE.stoneDark, 0.9);
 
     for (const zone of ISLAND_ZONES) {
       if (!zone.barrier) continue;
@@ -918,17 +833,14 @@ export class IslandWorld {
       root.position.set(b.position.x, b.position.y, b.position.z);
       root.rotation.y = b.yawRad;
 
-      const curtainGeom = new THREE.BoxGeometry(b.width, b.height, b.depth);
-      this.geometries.push(curtainGeom);
-      const curtain = new THREE.Mesh(curtainGeom, fogMat);
-      root.add(curtain);
+      const curtainGeom = this.ab.trackGeom(new THREE.BoxGeometry(b.width, b.height, b.depth));
+      root.add(new THREE.Mesh(curtainGeom, fogMat));
 
-      // Flanking stone/wood posts so the chokepoint reads clearly even when open.
       const frame = new THREE.Group();
       frame.position.set(b.position.x, b.position.y, b.position.z);
       frame.rotation.y = b.yawRad;
-      this.addBoxMesh(0.45, b.height, 0.45, postMat, frame, -b.width * 0.5, 0, 0);
-      this.addBoxMesh(0.45, b.height, 0.45, postMat, frame, b.width * 0.5, 0, 0);
+      this.ab.box(frame, 0.52, b.height, 0.52, postMat, -b.width * 0.5, 0, 0);
+      this.ab.box(frame, 0.52, b.height, 0.52, postMat, b.width * 0.5, 0, 0);
       this.group.add(frame, root);
 
       const collider = physics.createStaticBox({
@@ -942,22 +854,22 @@ export class IslandWorld {
   }
 
   private buildShortcutGates(physics: PhysicsWorld): void {
-    const gateMat = this.makeMat(0x7c5b3e, 0.86);
-    const postMat = this.makeMat(0x4b535b, 0.88);
+    const gateMat = this.ab.mat(PALETTE.timber, 0.88);
+    const postMat = this.ab.mat(PALETTE.stoneDark, 0.9);
 
     for (const g of ISLAND_SHORTCUT_GATES) {
       const frame = new THREE.Group();
       frame.position.set(g.position.x, g.position.y, g.position.z);
       frame.rotation.y = g.yawRad;
-      this.addBoxMesh(0.45, g.height, 0.45, postMat, frame, -g.width * 0.5, 0, 0);
-      this.addBoxMesh(0.45, g.height, 0.45, postMat, frame, g.width * 0.5, 0, 0);
+      this.ab.box(frame, 0.5, g.height, 0.5, postMat, -g.width * 0.5, 0, 0);
+      this.ab.box(frame, 0.5, g.height, 0.5, postMat, g.width * 0.5, 0, 0);
       this.group.add(frame);
 
       const door = new THREE.Group();
       door.name = `ShortcutGate_${g.id}`;
       door.position.set(g.position.x, g.position.y, g.position.z);
       door.rotation.y = g.yawRad;
-      this.addBoxMesh(g.width, g.height * 0.72, g.depth, gateMat, door, 0, -g.height * 0.14, 0);
+      this.ab.box(door, g.width, g.height * 0.72, g.depth, gateMat, 0, -g.height * 0.14, 0);
       this.group.add(door);
 
       const collider = physics.createStaticBox({
@@ -971,8 +883,8 @@ export class IslandWorld {
   }
 
   /**
-   * Merges static, non-animated, non-instanced greybox meshes into a single
-   * vertex-colored BufferGeometry to keep total draw calls well under budget.
+   * Merges all static, non-animated, non-instanced structural meshes into a single
+   * vertex-colored BufferGeometry so total draw calls stay well under 200.
    */
   private batchStaticStructures(): void {
     this.group.updateMatrixWorld(true);
@@ -1002,9 +914,7 @@ export class IslandWorld {
       const mat: unknown = obj.material;
       if (!(mat instanceof THREE.MeshStandardMaterial)) return;
       if (mat.transparent) return;
-      // Keep lamp bulbs unmerged because their emissive color toggles at runtime.
-      if (obj.geometry instanceof THREE.OctahedronGeometry) return;
-      // Keep lighthouse lantern room unmerged (emissive glow).
+      if (this.lampBulbMaterials.has(mat)) return;
       if (mat.emissive.getHex() !== 0) return;
       const geom = obj.geometry as THREE.BufferGeometry;
       candidates.push({ mesh: obj, geom, color: mat.color.clone() });
@@ -1021,7 +931,6 @@ export class IslandWorld {
       relMatrix.multiplyMatrices(groupInvMatrix, mesh.matrixWorld);
       cloned.applyMatrix4(relMatrix);
 
-      // Ensure matching attributes across all merged geometries (position, normal, color).
       cloned.computeVertexNormals();
       cloned.deleteAttribute('uv');
 
@@ -1034,33 +943,25 @@ export class IslandWorld {
       }
       cloned.setAttribute('color', new THREE.BufferAttribute(vertColors, 3));
       parts.push(cloned);
-
       mesh.parent?.remove(mesh);
     }
 
-    const merged = mergeGeometries(parts, false);
+    const merged = this.ab.trackGeom(mergeGeometries(parts, false));
     for (const p of parts) p.dispose();
-    this.geometries.push(merged);
 
-    const batchedMat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.86,
-      metalness: 0.04,
-      flatShading: true,
-    });
-    this.materials.push(batchedMat);
+    const batchedMat = this.ab.trackMat(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.86,
+        metalness: 0.04,
+        flatShading: true,
+      }),
+    );
 
     const batchedMesh = new THREE.Mesh(merged, batchedMat);
     batchedMesh.castShadow = true;
     batchedMesh.receiveShadow = true;
     batchedMesh.name = 'IslandStructuresBatched';
     this.group.add(batchedMesh);
-
-    // Disable shadow casting on small translucent/additive parts and distant reed tufts.
-    this.group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh && obj.name === 'IslandOceanWater') {
-        obj.castShadow = false;
-      }
-    });
   }
 }
