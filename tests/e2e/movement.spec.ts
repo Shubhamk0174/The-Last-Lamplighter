@@ -66,8 +66,11 @@ test('loads the test course, enters play, moves the character, jumps, and toggle
   await expect(page.locator('#debug-panel')).toBeVisible();
   await expect(page.locator('#debug-panel')).toContainText('Player Speed');
 
+  // Ignore software-renderer GL driver stall notices emitted by headless SwiftShader.
+  const appWarnings = consoleWarnings.filter((w) => !w.includes('GL Driver Message'));
+
   // Verify no unexpected errors or warnings from our app.
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
-  expect(consoleWarnings).toEqual([]);
+  expect(appWarnings).toEqual([]);
 });

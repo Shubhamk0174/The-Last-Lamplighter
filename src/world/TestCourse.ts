@@ -542,10 +542,12 @@ export class TestCourse {
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
     geom.setIndex(new THREE.BufferAttribute(indices, 1));
-    geom.computeVertexNormals();
-    this.geometries.push(geom);
+    const visualGeom = geom.toNonIndexed();
+    visualGeom.computeVertexNormals();
+    geom.dispose();
+    this.geometries.push(visualGeom);
 
-    const mesh = new THREE.Mesh(geom, material);
+    const mesh = new THREE.Mesh(visualGeom, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = name;
@@ -605,10 +607,10 @@ export class TestCourse {
     signGroup.position.set(x, 0, z);
     signGroup.rotation.y = rotY;
 
-    const postGeom = new THREE.BoxGeometry(0.08, 0.72, 0.08);
+    const postGeom = new THREE.BoxGeometry(0.07, 0.56, 0.06);
     this.geometries.push(postGeom);
     const post = new THREE.Mesh(postGeom, postMat);
-    post.position.set(0, 0.36, 0);
+    post.position.set(0, 0.28, 0);
     post.castShadow = true;
     signGroup.add(post);
 
@@ -619,7 +621,7 @@ export class TestCourse {
     const faceMat = new THREE.MeshBasicMaterial({ map: tex });
     this.materials.push(faceMat);
 
-    // Double-sided readable signage.
+    // Double-sided readable signage seated cleanly on top of the post.
     const board = new THREE.Mesh(boardGeom, [postMat, postMat, postMat, postMat, faceMat, faceMat]);
     board.position.set(0, 0.78, 0);
     board.castShadow = true;

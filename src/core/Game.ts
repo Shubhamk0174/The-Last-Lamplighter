@@ -67,6 +67,7 @@ export class Game {
   private readonly unsubscribeEvents: (() => void)[] = [];
 
   private playing = false;
+  private keepPlayingOnUnlock = false;
   private smoothedFps = 60;
   private lastFrameTimeMs = 16.67;
   private disposed = false;
@@ -123,9 +124,22 @@ export class Game {
     this.unsubscribeEvents.push(
       this.events.on('toggleDebug', () => {
         this.debugPanel.toggle();
+        if (this.debugPanel.isVisible && this.input.isPointerLocked) {
+          // Release pointer lock so debug sliders/toggles are clickable without pausing the scene.
+          this.keepPlayingOnUnlock = true;
+          this.input.exitPointerLock();
+        }
       }),
       this.events.on('pointerLockChanged', (locked) => {
-        if (!locked && this.playing) {
+        if (locked) {
+          this.keepPlayingOnUnlock = false;
+          return;
+        }
+        if (this.keepPlayingOnUnlock) {
+          this.keepPlayingOnUnlock = false;
+          return;
+        }
+        if (this.playing) {
           // Esc released pointer lock: pause smoothly and show overlay again.
           this.setPlaying(false);
         }
@@ -141,7 +155,7 @@ export class Game {
       this.ui.canvas.focus();
     };
     this.onCanvasClickBound = () => {
-      if (this.playing && !this.input.isPointerLocked) {
+      if (this.playing && !this.input.isPointerLocked && !this.debugPanel.isVisible) {
         this.input.requestPointerLock();
       }
     };
