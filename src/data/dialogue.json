@@ -1,0 +1,399 @@
+{
+  "entryPoints": [
+    "dlg_bram_dock_intro",
+    "dlg_bram_dock_reminder",
+    "dlg_bram_dock_after_L1",
+    "dlg_bram_dock_after_L3",
+    "dlg_bram_dock_after_L5",
+    "dlg_nila_square_intro",
+    "dlg_nila_reminder_pole",
+    "dlg_nila_reminder_L1",
+    "dlg_nila_after_L1",
+    "dlg_nila_after_L2",
+    "dlg_nila_after_L4",
+    "dlg_pole_pickup",
+    "dlg_lamp_L1_need_pole",
+    "dlg_lamp_L1_lit",
+    "dlg_pip_orchard_intro",
+    "dlg_pip_after_L2",
+    "dlg_pip_marsh_intro",
+    "dlg_crank_missing",
+    "dlg_crank_found",
+    "dlg_crank_hint",
+    "dlg_windmill_turned",
+    "dlg_marsh_stone_wrong",
+    "dlg_marsh_hint",
+    "dlg_chapel_mirror_hint",
+    "dlg_chapel_inscription",
+    "dlg_elian_lighthouse_intro",
+    "ending_bring_home",
+    "ending_let_rest"
+  ],
+  "nodes": {
+    "dlg_bram_dock_intro": {
+      "speaker": "Bram",
+      "speakerRole": "Ferryman",
+      "portraitColor": "#5c7d96",
+      "text": "The morning ferry won't run past the buoy. Tide's fine, it's the white stuff sitting low on the square.",
+      "setFlags": { "met_bram": true, "gate_B2_open": true },
+      "next": "dlg_bram_dock_intro_2"
+    },
+    "dlg_bram_dock_intro_2": {
+      "speaker": "Bram",
+      "speakerRole": "Ferryman",
+      "portraitColor": "#5c7d96",
+      "text": "It took the bell tower's name right out of my head yesterday. Walk up the lane when you're ready, Mira.",
+      "choices": [
+        { "label": "Have you seen Grandfather?", "next": "dlg_bram_dock_elian" },
+        { "label": "I'll check the square.", "next": null }
+      ]
+    },
+    "dlg_bram_dock_elian": {
+      "speaker": "Bram",
+      "speakerRole": "Ferryman",
+      "portraitColor": "#5c7d96",
+      "text": "Elian left his coat on the bollard three winters back. Still smells like lamp oil and salt.",
+      "next": "dlg_bram_dock_elian_2"
+    },
+    "dlg_bram_dock_elian_2": {
+      "speaker": "Bram",
+      "speakerRole": "Ferryman",
+      "portraitColor": "#5c7d96",
+      "text": "Nila's been keeping the square gate clear for you. Go see her."
+    },
+    "dlg_bram_dock_reminder": {
+      "speaker": "Bram",
+      "speakerRole": "Ferryman",
+      "portraitColor": "#5c7d96",
+      "text": "Look for the warm moth ahead of you. It always knew Elian's rounds.",
+      "next": "dlg_bram_dock_reminder_2"
+    },
+    "dlg_bram_dock_reminder_2": {
+      "speaker": "Bram",
+      "speakerRole": "Ferryman",
+      "portraitColor": "#5c7d96",
+      "text": "Up the pier road to the square, Mira."
+    },
+    "dlg_bram_dock_after_L1": {
+      "speaker": "Bram",
+      "speakerRole": "Ferryman",
+      "portraitColor": "#5c7d96",
+      "text": "That amber glow reached all the way to the hull. I just remembered the name of my own boat.",
+      "next": "dlg_bram_dock_after_L1_2"
+    },
+    "dlg_bram_dock_after_L1_2": {
+      "speaker": "Bram",
+      "speakerRole": "Ferryman",
+      "portraitColor": "#5c7d96",
+      "text": "She's the Little Wren. Good work, kid."
+    },
+    "dlg_bram_dock_after_L3": {
+      "speaker": "Bram",
+      "speakerRole": "Ferryman",
+      "portraitColor": "#5c7d96",
+      "text": "Fog's thinner over the harbor stones tonight. I heard a church bell nobody rang in years."
+    },
+    "dlg_bram_dock_after_L5": {
+      "speaker": "Bram",
+      "speakerRole": "Ferryman",
+      "portraitColor": "#5c7d96",
+      "text": "Every lamp on the ridge is burning clean. Come winter or tide, Hollowmere remembers its way home."
+    },
+
+    "dlg_nila_square_intro": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "Mira. Thank goodness you came up before the chill thickened.",
+      "setFlags": { "met_nila": true, "gate_B2_open": true },
+      "next": "dlg_nila_square_intro_2"
+    },
+    "dlg_nila_square_intro_2": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "Bread still rises in my oven, though I can't recall who taught me the starter.",
+      "next": "dlg_nila_square_intro_3"
+    },
+    "dlg_nila_square_intro_3": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "Whatever the fog sits on, it gently steals. Your grandfather's old pole is resting by the well.",
+      "choices": [
+        { "label": "I'll light the square lamp.", "next": "dlg_nila_take_pole_hint" },
+        { "label": "Does it hurt, forgetting?", "next": "dlg_nila_forget_feel" }
+      ]
+    },
+    "dlg_nila_take_pole_hint": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "Fetch the pole by the well, then bring it to the bell lamp. One spark might wake the square."
+    },
+    "dlg_nila_forget_feel": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "No. It's worse — it feels like an empty shelf where you know a cup should be.",
+      "next": "dlg_nila_forget_feel_2"
+    },
+    "dlg_nila_forget_feel_2": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "Fetch the lamp pole by the well. Let's put one cup back."
+    },
+    "dlg_nila_reminder_pole": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "Elian's lamp pole is leaning against the stone well behind me. Go take it."
+    },
+    "dlg_nila_reminder_L1": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "It suits your hands. Touch the flame to the big bell lamp across the square."
+    },
+    "dlg_nila_after_L1": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "Lemon peel and cardamom! That's what goes in my grandmother's dough.",
+      "next": "dlg_nila_after_L1_2"
+    },
+    "dlg_nila_after_L1_2": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "The orchard gate just cleared to the west. The windmill's been silent too long."
+    },
+    "dlg_nila_after_L2": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "I smelled apples all the way from the oven steps. The marsh fog is next."
+    },
+    "dlg_nila_after_L4": {
+      "speaker": "Nila",
+      "speakerRole": "Baker",
+      "portraitColor": "#b87453",
+      "text": "The cliff path glows faintly from here. Careful on the climb up to the lantern room."
+    },
+
+    "dlg_pole_pickup": {
+      "speaker": "Narrator",
+      "speakerRole": "Item",
+      "portraitColor": "#c99742",
+      "text": "The ash handle is worn smooth where two hands used to rest. The small brass cage still holds a steady ember.",
+      "setFlags": { "has_lamp_pole": true }
+    },
+    "dlg_lamp_L1_need_pole": {
+      "speaker": "Narrator",
+      "speakerRole": "Village Bell Lamp",
+      "portraitColor": "#7f8c94",
+      "text": "The wick is cold and out of reach. You'll need Elian's lamp pole by the well."
+    },
+    "dlg_lamp_L1_lit": {
+      "speaker": "Elian (Memory)",
+      "speakerRole": "Voice in the flame",
+      "portraitColor": "#e3b35c",
+      "text": "Keep the wick trimmed low in a harbor wind, Mira. Too bright blinds your feet, too dim lets the dark lean close.",
+      "setFlags": { "lit_L1": true, "seen_mem_1": true },
+      "next": "dlg_lamp_L1_lit_2"
+    },
+    "dlg_lamp_L1_lit_2": {
+      "speaker": "Narrator",
+      "speakerRole": "Memory",
+      "portraitColor": "#e3b35c",
+      "text": "You remember the weight of his coat on your shoulders. Westward, the orchard fog parts."
+    },
+
+    "dlg_pip_orchard_intro": {
+      "speaker": "Pip",
+      "speakerRole": "Village Boy",
+      "portraitColor": "#729e65",
+      "text": "Hi! I'm… wait. I brought apples for my mom, I think.",
+      "setFlags": { "met_pip": true },
+      "next": "dlg_pip_orchard_intro_2"
+    },
+    "dlg_pip_orchard_intro_2": {
+      "speaker": "Pip",
+      "speakerRole": "Village Boy",
+      "portraitColor": "#729e65",
+      "text": "Every time the wind stops, another word slips out of my pocket.",
+      "choices": [
+        { "label": "What's your name?", "next": "dlg_pip_name_lost" },
+        { "label": "I'll get the mill turning.", "next": "dlg_pip_encouraged" }
+      ]
+    },
+    "dlg_pip_name_lost": {
+      "speaker": "Pip",
+      "speakerRole": "Village Boy",
+      "portraitColor": "#729e65",
+      "text": "Starts with a sound like a pebble in water. Maybe a raindrop.",
+      "next": "dlg_pip_name_lost_2"
+    },
+    "dlg_pip_name_lost_2": {
+      "speaker": "Pip",
+      "speakerRole": "Village Boy",
+      "portraitColor": "#729e65",
+      "text": "I wrote it on a crate by the shed, before the fog came down."
+    },
+    "dlg_pip_encouraged": {
+      "speaker": "Pip",
+      "speakerRole": "Village Boy",
+      "portraitColor": "#729e65",
+      "text": "Look by the shed door. The miller hid a spare handle under the apples."
+    },
+    "dlg_pip_after_L2": {
+      "speaker": "Pip",
+      "speakerRole": "Village Boy",
+      "portraitColor": "#729e65",
+      "text": "Pip! My name is Pip! My sister draws a little bird beside it.",
+      "next": "dlg_pip_after_L2_2"
+    },
+    "dlg_pip_after_L2_2": {
+      "speaker": "Pip",
+      "speakerRole": "Village Boy",
+      "portraitColor": "#729e65",
+      "text": "I'm going to keep saying it all the way back to the bakery."
+    },
+    "dlg_pip_marsh_intro": {
+      "speaker": "Pip",
+      "speakerRole": "Village Boy",
+      "portraitColor": "#729e65",
+      "text": "My boots sank twice trying to cross. That little moth only stops on flat grey stones.",
+      "next": "dlg_pip_marsh_intro_2"
+    },
+    "dlg_pip_marsh_intro_2": {
+      "speaker": "Pip",
+      "speakerRole": "Village Boy",
+      "portraitColor": "#729e65",
+      "text": "If you step where it doesn't rest, you'll slide right back here."
+    },
+
+    "dlg_crank_missing": {
+      "speaker": "Narrator",
+      "speakerRole": "Windmill Crank",
+      "portraitColor": "#7f8c94",
+      "text": "Iron teeth lock tight around an empty square shaft. A single handle is missing."
+    },
+    "dlg_crank_found": {
+      "speaker": "Narrator",
+      "speakerRole": "Item",
+      "portraitColor": "#c99742",
+      "text": "Beneath a sack of dry apples, an oiled wooden crank handle lies wrapped in twine.",
+      "setFlags": { "has_crank_handle": true }
+    },
+    "dlg_crank_hint": {
+      "speaker": "Narrator",
+      "speakerRole": "Hint",
+      "portraitColor": "#c99742",
+      "text": "Something metallic glints near the old orchard shed by the east lane."
+    },
+    "dlg_windmill_turned": {
+      "speaker": "Narrator",
+      "speakerRole": "Windmill",
+      "portraitColor": "#c99742",
+      "text": "The wooden teeth catch with a low groan. Slowly, canvas sails wake and sweep the thick mist uphill.",
+      "setFlags": { "windmill_turned": true }
+    },
+    "dlg_marsh_stone_wrong": {
+      "speaker": "Narrator",
+      "speakerRole": "Hollowmere Marsh",
+      "portraitColor": "#5a9488",
+      "text": "The moss gives way beneath your heel. Cold mist pulls you back to the last safe post."
+    },
+    "dlg_marsh_hint": {
+      "speaker": "Narrator",
+      "speakerRole": "Hint",
+      "portraitColor": "#c99742",
+      "text": "Watch where the amber moth pauses. Only the carved moth stones hold weight."
+    },
+    "dlg_chapel_mirror_hint": {
+      "speaker": "Narrator",
+      "speakerRole": "Hint",
+      "portraitColor": "#c99742",
+      "text": "Each mirror turns a quarter step at a time. Catch the beam from the doorway and carry it to the lamp."
+    },
+    "dlg_chapel_inscription": {
+      "speaker": "Narrator",
+      "speakerRole": "Moth Stone",
+      "portraitColor": "#9b8bb8",
+      "text": "Carved wings circle a single line: One stays in the drift so the harbor keeps its morning."
+    },
+
+    "dlg_elian_lighthouse_intro": {
+      "speaker": "Elian",
+      "speakerRole": "Lighthouse Keeper",
+      "portraitColor": "#a8cce0",
+      "text": "Mira. You grew past my coat sleeve.",
+      "setFlags": { "met_elian": true },
+      "next": "dlg_elian_lighthouse_intro_2"
+    },
+    "dlg_elian_lighthouse_intro_2": {
+      "speaker": "Elian",
+      "speakerRole": "Lighthouse Keeper",
+      "portraitColor": "#a8cce0",
+      "text": "The lantern stayed lit all these years. I was only waiting to hear footsteps on the steps.",
+      "choices": [
+        { "label": "I knew you didn't leave me.", "next": "dlg_elian_truth_reply" },
+        { "label": "Why didn't you call for help?", "next": "dlg_elian_truth_why" }
+      ]
+    },
+    "dlg_elian_truth_reply": {
+      "speaker": "Elian",
+      "speakerRole": "Lighthouse Keeper",
+      "portraitColor": "#a8cce0",
+      "text": "You held the pole right the way I showed you. Even in the marsh wind.",
+      "next": "dlg_elian_final_choice"
+    },
+    "dlg_elian_truth_why": {
+      "speaker": "Elian",
+      "speakerRole": "Lighthouse Keeper",
+      "portraitColor": "#a8cce0",
+      "text": "Because someone had to keep your morning clear. And you needed time to learn the flame.",
+      "next": "dlg_elian_final_choice"
+    },
+    "dlg_elian_final_choice": {
+      "speaker": "Elian",
+      "speakerRole": "Lighthouse Keeper",
+      "portraitColor": "#a8cce0",
+      "text": "You can call me back down to the harbor lights, or let the tide take me home to rest.",
+      "choices": [
+        { "label": "Come home with me.", "next": "ending_bring_home" },
+        { "label": "You can rest now.", "next": "ending_let_rest" }
+      ]
+    },
+    "ending_bring_home": {
+      "speaker": "Elian",
+      "speakerRole": "Lighthouse Keeper",
+      "portraitColor": "#a8cce0",
+      "text": "Alright, Mira. Lead the way down the hill.",
+      "setFlags": { "ending_chosen": "home" },
+      "next": "ending_bring_home_2"
+    },
+    "ending_bring_home_2": {
+      "speaker": "Narrator",
+      "speakerRole": "Ending · The Light Kept Home",
+      "portraitColor": "#e3b35c",
+      "text": "In the square, Nila lays an extra mug on the sill. Neither of you says whose it is, though everyone remembers."
+    },
+    "ending_let_rest": {
+      "speaker": "Elian",
+      "speakerRole": "Lighthouse Keeper",
+      "portraitColor": "#a8cce0",
+      "text": "Thank you for walking all the way up. Keep the wick low in a harbor wind.",
+      "setFlags": { "ending_chosen": "rest" },
+      "next": "ending_let_rest_2"
+    },
+    "ending_let_rest_2": {
+      "speaker": "Narrator",
+      "speakerRole": "Ending · The Quiet Morning",
+      "portraitColor": "#e3b35c",
+      "text": "The fog drifts far out past the buoy. On the pier, Wick curls quietly on the warm brass cage."
+    }
+  }
+}

@@ -158,6 +158,30 @@ export class PhysicsWorld {
     };
   }
 
+  /**
+   * Casts a ray from `origin` along unit direction `direction` up to `maxDistance`.
+   * Returns the closest non-sensor hit distance (or null if clear).
+   */
+  castRay(
+    origin: { x: number; y: number; z: number },
+    direction: { x: number; y: number; z: number },
+    maxDistance: number,
+    excludeCollider?: RAPIER.Collider,
+  ): { distance: number; colliderHandle: number } | null {
+    if (this.disposed || maxDistance <= 0) return null;
+    const ray = new RAPIER.Ray(origin, direction);
+    const hit = this.world.castRay(
+      ray,
+      maxDistance,
+      true,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined,
+      excludeCollider,
+    );
+    if (!hit) return null;
+    return { distance: hit.timeOfImpact, colliderHandle: hit.collider.handle };
+  }
+
   debugRender(): RAPIER.DebugRenderBuffers {
     return this.world.debugRender();
   }

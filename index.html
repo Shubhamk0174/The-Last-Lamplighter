@@ -71,11 +71,45 @@
       <div id="map-overlay" class="overlay hidden" aria-label="Top-down island map"></div>
 
       <div id="hud-hint" class="hud-hint hidden">
+        <span><kbd>E</kbd> Interact</span>
         <span><kbd>F</kbd> Free Cam</span>
         <span><kbd>M</kbd> Map</span>
         <span><kbd>1</kbd>–<kbd>6</kbd> Zones</span>
         <span><kbd>`</kbd> Debug</span>
         <span><kbd>Esc</kbd> Pause</span>
+      </div>
+
+      <div id="objective-hud" class="objective-hud hidden" aria-live="polite">
+        <span class="objective-dot" aria-hidden="true"></span>
+        <span id="objective-text">Speak with Bram on the dock</span>
+      </div>
+
+      <div id="interact-prompt" class="interact-prompt hidden" aria-live="polite">
+        <span class="interact-key">E</span>
+        <span id="interact-label">Talk</span>
+      </div>
+
+      <div id="dialogue-box" class="dialogue-overlay hidden" role="dialog" aria-modal="false" aria-live="polite">
+        <div class="dlg-frame">
+          <div class="dlg-corner dlg-tl" aria-hidden="true"></div>
+          <div class="dlg-corner dlg-tr" aria-hidden="true"></div>
+          <div class="dlg-corner dlg-bl" aria-hidden="true"></div>
+          <div class="dlg-corner dlg-br" aria-hidden="true"></div>
+          <div id="dlg-medallion" class="dlg-medallion" aria-hidden="true">B</div>
+          <div class="dlg-parchment">
+            <div class="dlg-header">
+              <span id="dlg-speaker" class="dlg-speaker">Speaker</span>
+              <span id="dlg-role" class="dlg-role"></span>
+            </div>
+            <p id="dlg-text" class="dlg-text"></p>
+            <div id="dlg-choices" class="dlg-choices hidden"></div>
+            <div id="dlg-continue" class="dlg-continue hidden">
+              <span>Press <kbd>E</kbd> or Click</span>
+              <span class="dlg-arrow" aria-hidden="true">&#9656;</span>
+            </div>
+          </div>
+          <div class="dlg-crest" aria-hidden="true"></div>
+        </div>
       </div>
 
       <aside id="debug-panel" class="debug-panel hidden" aria-label="Debug panel"></aside>

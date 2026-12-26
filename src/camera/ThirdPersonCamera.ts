@@ -23,6 +23,9 @@ export class ThirdPersonCamera {
   private currentDistance: number;
   private readonly smoothedPivot = new THREE.Vector3();
   private pivotInitialized = false;
+  private dialogueFocusTarget: { x: number; y: number; z: number } | null = null;
+  private readonly dialogueLookAt = new THREE.Vector3();
+  private readonly dialogueCamGoal = new THREE.Vector3();
 
   // Free Camera state (zero collision clamping, flies anywhere on the island).
   private freeCam = false;
@@ -129,6 +132,16 @@ export class ThirdPersonCamera {
     this.camera.updateProjectionMatrix();
   }
 
+  setDialogueFocus(target: { x: number; y: number; z: number } | null): void {
+    const wasActive = this.dialogueFocusTarget !== null;
+    this.dialogueFocusTarget = target ? { ...target } : null;
+    if (wasActive && !target) {
+      // Restore normal follow distance cleanly so exiting dialogue never leaves camera inside Mira's head.
+      this.currentDistance = Math.max(this.currentDistance, Math.min(this.targetDistance, 3.2));
+      this.pivotInitialized = false;
+    }
+  }
+
   snapToTarget(feetPos: { x: number; y: number; z: number }): void {
     this.smoothedPivot.set(feetPos.x, feetPos.y + this.config.camera.pivotHeight, feetPos.z);
     this.pivotInitialized = true;
@@ -141,6 +154,54 @@ export class ThirdPersonCamera {
     input: Pick<InputSnapshot, 'lookDeltaX' | 'lookDeltaY' | 'zoomDelta'>,
   ): void {
     const c = this.config.camera;
+
+    // Gentle side-angle framing between Mira and speaker while talking.
+    if (this.dialogueFocusTarget) {
+      const f = this.dialogueFocusTarget;
+      const midX = (targetFeetPos.x + f.x) * 0.5;
+      const midY = (targetFeetPos.y + 1.0 + f.y) * 0.5;
+      const midZ = (targetFeetPos.z + f.z) * 0.5;
+      const dx = f.x - targetFeetPos.x;
+      const dz = f.z - targetFeetPos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      // Offset perpendicular to speaker line so both Mira & speaker read cleanly above dialogue box.
+      const sideX = -dz / d;
+      const sideZ = dx / d;
+      this.dialogueCamGoal.set(
+        midX + sideX * 2.45 - (dx / d) * 1.15,
+        midY + 0.55,
+        midZ + sideZ * 2.45 - (dz / d) * 1.15,
+      );
+      this.dialogueLookAt.set(midX, midY - 0.12, midZ);
+      // Avoid parking dialogue camera behind stalls/walls by sphere-casting from midpoint to goal.
+      const gx = this.dialogueCamGoal.x - this.dialogueLookAt.x;
+      const gy = this.dialogueCamGoal.y - this.dialogueLookAt.y;
+      const gz = this.dialogueCamGoal.z - this.dialogueLookAt.z;
+      const gLen = Math.hypot(gx, gy, gz);
+      if (gLen > 0.25) {
+        const hit = this.physics.castSphere(
+          { x: this.dialogueLookAt.x, y: this.dialogueLookAt.y, z: this.dialogueLookAt.z },
+          { x: gx / gLen, y: gy / gLen, z: gz / gLen },
+          gLen,
+          c.collisionSphereRadius,
+          this.excludeCollider,
+        );
+        if (hit && hit.distance > 0.8) {
+          const safe = Math.max(0.8, hit.distance - c.collisionPadding);
+          const ratio = safe / gLen;
+          this.dialogueCamGoal.set(
+            this.dialogueLookAt.x + gx * ratio,
+            this.dialogueLookAt.y + gy * ratio,
+            this.dialogueLookAt.z + gz * ratio,
+          );
+        }
+      }
+      const t = Math.min(1, frameDt * 5.2);
+      this.camera.position.lerp(this.dialogueCamGoal, t);
+      this.smoothedPivot.lerp(this.dialogueLookAt, t);
+      this.camera.lookAt(this.smoothedPivot);
+      return;
+    }
 
     // Update orbit angles from mouse delta.
     const ySign = c.invertY ? -1 : 1;

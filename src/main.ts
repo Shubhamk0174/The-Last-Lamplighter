@@ -38,6 +38,17 @@ async function bootstrap(): Promise<void> {
   const zoneBannerTitle = getRequiredElement('zone-banner-title');
   const zoneBannerSubtitle = getRequiredElement('zone-banner-subtitle');
   const respawnFade = getRequiredElement('respawn-fade');
+  const objectiveHud = getRequiredElement('objective-hud');
+  const objectiveText = getRequiredElement('objective-text');
+  const interactPrompt = getRequiredElement('interact-prompt');
+  const interactLabel = getRequiredElement('interact-label');
+  const dialogueBox = getRequiredElement('dialogue-box');
+  const dlgMedallion = getRequiredElement('dlg-medallion');
+  const dlgSpeaker = getRequiredElement('dlg-speaker');
+  const dlgRole = getRequiredElement('dlg-role');
+  const dlgText = getRequiredElement('dlg-text');
+  const dlgChoices = getRequiredElement('dlg-choices');
+  const dlgContinue = getRequiredElement('dlg-continue');
 
   const showError = (message: string): void => {
     loadingOverlay.classList.add('hidden');
@@ -67,6 +78,19 @@ async function bootstrap(): Promise<void> {
         zoneBannerTitle,
         zoneBannerSubtitle,
         respawnFade,
+        objectiveHud,
+        objectiveText,
+        interactPrompt,
+        interactLabel,
+        dialogue: {
+          root: dialogueBox,
+          medallion: dlgMedallion,
+          speakerName: dlgSpeaker,
+          speakerRole: dlgRole,
+          text: dlgText,
+          choices: dlgChoices,
+          continueHint: dlgContinue,
+        },
       },
       'island',
     );

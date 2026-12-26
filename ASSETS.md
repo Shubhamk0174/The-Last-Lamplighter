@@ -27,23 +27,23 @@ Hollowmere Island loads **33 Blender-authored GLBs** via `IslandGlbLibrary` (`sr
 - **Nature (5):** `NAT_TREE_APPLE`, `NAT_TREE_PINE`, `NAT_TREE_MARSH`, `NAT_ROCK_SET`, `NAT_FOLIAGE_MARSH`
 - **Creature (1):** `CRIT_AMBER_MOTH` (Wick — guide moth, clip `Flutter`)
 
-## Rigged NPC GLBs (4 committed, pending Phase 3 placement)
+## Placed Rigged NPC GLBs (4 active via `NpcManager`)
 
-All four include clips `Idle`, `Walk`, `Run`, `Jump`, `Talk`:
+All four include clips `Idle`, `Walk`, `Run`, `Jump`, `Talk` (blending `Idle`/`Talk` and facing Mira):
 
-- `public/assets/models/CHAR_BAKER.glb` — Nila (5,188 tris, 3 prims)
-- `public/assets/models/CHAR_BOY.glb` — Pip (5,552 tris, 2 prims)
-- `public/assets/models/CHAR_FERRYMAN.glb` — Bram (5,372 tris, 3 prims)
-- `public/assets/models/CHAR_KEEPER_GHOST.glb` — Elian (5,168 tris, 4 prims)
+- `public/assets/models/CHAR_BAKER.glb` — Nila (Village Square, open cobblestones near bakery)
+- `public/assets/models/CHAR_BOY.glb` — Pip (Orchard near shed)
+- `public/assets/models/CHAR_FERRYMAN.glb` — Bram (Dock pier)
+- `public/assets/models/CHAR_KEEPER_GHOST.glb` — Elian (Lighthouse Hill, appears once `L5` is lit)
 
 ## Other Model Folder Files
 
 - `PROP_SET_VILLAGE.glb` exists in `public/assets/models/` (individual split village props are loaded instead).
 
-## Planned Phase 3 Simple Item Proxies (Not Built Yet)
+## Phase 3 Simple Item Proxies
 
-- **Elian's Lamp Pole pickup** (resting by the village well before Chapter 1 pickup)
-- **Windmill Crank Handle pickup** (hidden by the orchard shed crates for Chapter 2)
+- **Elian's Lamp Pole pickup (`src/world/proxies/lampPoleProxy.ts`):** Active — leaning beside the Village Square well until picked up in Chapter 1 (`has_lamp_pole`).
+- **Windmill Crank Handle pickup:** Planned for Stage C (hidden by the orchard shed crates for Chapter 2).
 
 ## Runtime Libraries
 

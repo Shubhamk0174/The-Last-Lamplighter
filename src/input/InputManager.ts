@@ -12,6 +12,8 @@ const JUMP_KEYS = new Set(['Space']);
 const DEBUG_TOGGLE_KEYS = new Set(['Backquote']);
 const MAP_TOGGLE_KEYS = new Set(['KeyM']);
 const FREE_CAM_TOGGLE_KEYS = new Set(['KeyF']);
+const INTERACT_KEYS = new Set(['KeyE']);
+const DIALOGUE_ADVANCE_KEYS = new Set(['KeyE', 'Space', 'Enter']);
 const TELEPORT_KEYS: Record<string, number> = {
   Digit1: 1,
   Digit2: 2,
@@ -48,6 +50,7 @@ export class InputManager {
   private lastDragX = 0;
   private lastDragY = 0;
   private freeCamLookEnabled = false;
+  private dialogueMode = false;
   private active = true;
 
   /** Tracks mouse drag fallback if pointer lock is blocked in a test environment. */
@@ -124,6 +127,14 @@ export class InputManager {
   setFreeCamLookEnabled(enabled: boolean): void {
     this.freeCamLookEnabled = enabled;
     if (!enabled) this.mouseDragging = false;
+  }
+
+  setDialogueMode(enabled: boolean): void {
+    this.dialogueMode = enabled;
+    if (enabled) {
+      this.clearHeldKeys();
+      this.jumpQueued = false;
+    }
   }
 
   setActive(active: boolean): void {
@@ -267,6 +278,30 @@ export class InputManager {
       return;
     }
 
+    if (this.dialogueMode) {
+      if (event.repeat) return;
+      if (event.code === 'ArrowUp' || event.code === 'KeyW') {
+        event.preventDefault();
+        this.events.emit('dialogueNav', -1);
+        return;
+      }
+      if (event.code === 'ArrowDown' || event.code === 'KeyS') {
+        event.preventDefault();
+        this.events.emit('dialogueNav', 1);
+        return;
+      }
+      if (event.code === 'Digit1' || event.code === 'Digit2') {
+        event.preventDefault();
+        this.events.emit('dialogueChoice', event.code === 'Digit1' ? 0 : 1);
+        return;
+      }
+      if (DIALOGUE_ADVANCE_KEYS.has(event.code)) {
+        event.preventDefault();
+        this.events.emit('dialogueAdvance', undefined);
+      }
+      return;
+    }
+
     if (MAP_TOGGLE_KEYS.has(event.code) && !event.repeat) {
       event.preventDefault();
       this.events.emit('toggleMap', undefined);
@@ -276,6 +311,12 @@ export class InputManager {
     if (FREE_CAM_TOGGLE_KEYS.has(event.code) && !event.repeat) {
       event.preventDefault();
       this.events.emit('toggleFreeCam', undefined);
+      return;
+    }
+
+    if (INTERACT_KEYS.has(event.code) && !event.repeat && this.active && !this.freeCamLookEnabled) {
+      event.preventDefault();
+      this.events.emit('interact', undefined);
       return;
     }
 

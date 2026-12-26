@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_GAME_CONFIG } from '../../src/config/gameConfig';
 import {
+  BOARDWALK_POINTS,
   buildInstancedClusters,
   computeMaxPathSlopeDeg,
   computePathLength,
@@ -50,8 +52,8 @@ describe('islandLayout', () => {
     }
   });
 
-  it('matches pacing budgets at 6 m/s walk speed (dock->square 15-25 s, loop 2.5-3.5 min)', () => {
-    const walkSpeed = 6;
+  it('matches pacing budgets at configured walk speed (dock->square 15-25 s, loop 2.5-3.5 min)', () => {
+    const walkSpeed = DEFAULT_GAME_CONFIG.player.walkSpeed;
     const dockToVillage = ISLAND_PATHS.find((p) => p.id === 'dock-to-village');
     expect(dockToVillage).toBeDefined();
 
@@ -65,8 +67,17 @@ describe('islandLayout', () => {
     const loopPaths = ISLAND_PATHS.filter(
       (p) => p.category === 'main' || p.category === 'loop-return',
     );
+    let boardwalkLength = 0;
+    for (let i = 0; i < BOARDWALK_POINTS.length - 1; i += 1) {
+      const a = BOARDWALK_POINTS[i];
+      const b = BOARDWALK_POINTS[i + 1];
+      if (!a || !b) continue;
+      boardwalkLength += Math.hypot(b.x - a.x, b.z - a.z);
+    }
     const totalLoopLen =
-      pierLength + loopPaths.reduce((sum, p) => sum + computePathLength(p.waypoints), 0);
+      pierLength +
+      boardwalkLength +
+      loopPaths.reduce((sum, p) => sum + computePathLength(p.waypoints), 0);
     const loopMinutes = totalLoopLen / walkSpeed / 60;
     expect(loopMinutes).toBeGreaterThanOrEqual(2.5);
     expect(loopMinutes).toBeLessThanOrEqual(3.5);

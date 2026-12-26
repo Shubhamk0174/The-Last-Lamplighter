@@ -289,6 +289,10 @@ export class IslandWorld {
     return this.unsafeColliderHandles.has(collider.handle);
   }
 
+  get unsafeColliders(): Set<number> {
+    return this.unsafeColliderHandles;
+  }
+
   syncState(state: IslandState): void {
     this.cachedState = state;
     for (const [lampId, visual] of this.lampVisuals) {

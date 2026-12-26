@@ -9,8 +9,22 @@ import { PhysicsDebugRenderer } from '../physics/PhysicsDebugRenderer';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { PlayerController, type PlayerTelemetry } from '../player/PlayerController';
 import { PlayerVisual } from '../player/PlayerVisual';
+import { InteractionSystem } from '../interaction/InteractionSystem';
+import {
+  DialogueSystem,
+  type DialogueUiElements,
+} from '../story/DialogueSystem';
+import {
+  createInitialStoryFlags,
+  deriveObjectiveText,
+  selectBramDialogueId,
+  selectNilaDialogueId,
+  selectPipDialogueId,
+  type StoryFlags,
+} from '../story/storyFlags';
 import {
   DEEP_WATER_RESPAWN_Y,
+  ISLAND_LAMPS,
   ISLAND_ZONES,
   type LampId,
   type ShortcutId,
@@ -18,6 +32,8 @@ import {
 } from '../world/islandLayout';
 import { IslandState } from '../world/IslandState';
 import { IslandWorld } from '../world/IslandWorld';
+import { NpcManager, type NpcId } from '../world/NpcManager';
+import { createLampPoleProxy, type LampPoleProxyHandle } from '../world/proxies/lampPoleProxy';
 import { TestCourse } from '../world/TestCourse';
 import { EventBus } from './EventBus';
 import { FixedStepLoop } from './FixedStepLoop';
@@ -33,6 +49,11 @@ export interface GameUiElements {
   zoneBannerTitle: HTMLElement;
   zoneBannerSubtitle: HTMLElement;
   respawnFade: HTMLElement;
+  objectiveHud: HTMLElement;
+  objectiveText: HTMLElement;
+  interactPrompt: HTMLElement;
+  interactLabel: HTMLElement;
+  dialogue: DialogueUiElements;
 }
 
 export interface GameDebugSnapshot {
@@ -57,6 +78,11 @@ export interface GameDebugSnapshot {
   progressionStep: number;
   pathTimerSec: number;
   glbsLoaded: boolean;
+  dialogueOpen: boolean;
+  dialogueNodeId: string | null;
+  interactTarget: string | null;
+  storyFlags: StoryFlags;
+  objective: string;
 }
 
 declare global {
@@ -81,12 +107,17 @@ export class Game {
   private readonly debugPanel: DebugPanel;
   private readonly topDownMap: TopDownMap;
   private readonly islandState = new IslandState();
+  private readonly storyFlags: StoryFlags = createInitialStoryFlags();
+  private readonly interaction: InteractionSystem;
+  private readonly dialogue: DialogueSystem;
   private readonly loop: FixedStepLoop;
 
   private physics: PhysicsWorld;
   private player: PlayerController;
   private camera: ThirdPersonCamera;
   private islandWorld: IslandWorld | null = null;
+  private npcManager: NpcManager | null = null;
+  private lampPoleProxy: LampPoleProxyHandle | null = null;
   private testCourse: TestCourse | null = null;
   private worldMode: WorldMode = 'island';
 
@@ -137,6 +168,30 @@ export class Game {
     this.physicsDebug = new PhysicsDebugRenderer(this.scene);
     this.playerVisual = new PlayerVisual(this.scene, this.config);
 
+    this.interaction = new InteractionSystem(ui.interactPrompt, ui.interactLabel);
+    this.dialogue = new DialogueSystem(ui.dialogue, {
+      getFlags: () => this.storyFlags,
+      onFlagsChanged: () => {
+        this.applyStoryFlagsToWorld();
+      },
+      onOpen: () => {
+        this.input.setDialogueMode(true);
+        this.interaction.setSuppressed(true);
+        this.ui.hudHint.classList.add('hidden');
+        if (this.input.isPointerLocked) {
+          this.keepPlayingOnUnlock = true;
+          this.input.exitPointerLock();
+        }
+      },
+      onClose: () => {
+        this.input.setDialogueMode(false);
+        this.interaction.setSuppressed(false);
+        this.ui.hudHint.classList.remove('hidden');
+        this.npcManager?.setTalking(null);
+        this.camera.setDialogueFocus(null);
+      },
+    });
+
     // Construct active world, player, and camera.
     const built = this.mountWorldObjects(this.worldMode, this.physics);
     this.player = built.player;
@@ -146,6 +201,7 @@ export class Game {
     this.input.setActive(false);
 
     this.topDownMap = new TopDownMap(ui.mapOverlay);
+    this.applyStoryFlagsToWorld();
 
     this.debugPanel = new DebugPanel(ui.debugContainer, this.config, {
       onToggleWireframe: (enabled) => {
@@ -204,6 +260,20 @@ export class Game {
       }),
       this.events.on('toggleFreeCam', () => {
         this.toggleFreeCam();
+      }),
+      this.events.on('interact', () => {
+        if (!this.dialogue.isOpen) {
+          this.interaction.triggerActive();
+        }
+      }),
+      this.events.on('dialogueAdvance', () => {
+        this.dialogue.advance();
+      }),
+      this.events.on('dialogueChoice', (idx) => {
+        this.dialogue.chooseIndex(idx);
+      }),
+      this.events.on('dialogueNav', (delta) => {
+        this.dialogue.moveChoiceSelection(delta);
       }),
       this.events.on('teleportZone', (index) => {
         this.teleportToZone(index);
@@ -284,6 +354,7 @@ export class Game {
   start(): void {
     this.ui.playOverlay.classList.remove('hidden');
     this.ui.hudHint.classList.remove('hidden');
+    this.ui.objectiveHud.classList.remove('hidden');
     this.renderer.render(this.scene, this.camera.camera);
     this.loop.start();
   }
@@ -293,8 +364,14 @@ export class Game {
 
     this.loop.stop();
     this.topDownMap.setVisible(false);
+    this.dialogue.close();
+    this.interaction.clear();
 
     // Dispose old world & physics cleanly before creating the next one.
+    this.npcManager?.dispose();
+    this.npcManager = null;
+    this.lampPoleProxy?.dispose();
+    this.lampPoleProxy = null;
     this.player.dispose();
     this.islandWorld?.dispose();
     this.islandWorld = null;
@@ -341,6 +418,11 @@ export class Game {
       progressionStep: stateSnap.progressionStep,
       pathTimerSec: this.pathTimerSec,
       glbsLoaded: this.islandWorld?.isGlbLoaded ?? false,
+      dialogueOpen: this.dialogue.isOpen,
+      dialogueNodeId: this.dialogue.currentNodeId,
+      interactTarget: this.interaction.currentTarget?.id ?? null,
+      storyFlags: { ...this.storyFlags },
+      objective: deriveObjectiveText(this.storyFlags),
     };
   }
 
@@ -369,6 +451,9 @@ export class Game {
     this.topDownMap.dispose();
     this.debugPanel.dispose();
     this.input.dispose();
+    this.interaction.clear();
+    this.npcManager?.dispose();
+    this.lampPoleProxy?.dispose();
     this.playerVisual.dispose();
     this.player.dispose();
     this.physicsDebug.dispose();
@@ -386,6 +471,14 @@ export class Game {
       this.islandWorld = new IslandWorld(this.scene, physics, this.config);
       this.islandWorld.syncState(this.islandState);
       void this.islandWorld.loadGlbAssets();
+
+      this.npcManager = new NpcManager(this.scene, physics, this.islandWorld.unsafeColliders);
+      void this.npcManager.loadAll();
+
+      // Elian's lamp pole pickup resting beside the Village Square well.
+      this.lampPoleProxy = createLampPoleProxy(this.scene, 1.35, 1.6, 25.0);
+      this.registerChapter1Interactables();
+
       this.config.player.spawnPosition = { x: 0, y: 0.72, z: 54 };
     } else {
       this.testCourse = new TestCourse(this.scene, physics, this.config);
@@ -491,9 +584,108 @@ export class Game {
     this.playing = playing;
     this.input.setActive(playing);
     this.ui.playOverlay.classList.toggle('hidden', playing);
+    this.interaction.setSuppressed(!playing || this.camera.isFreeCam || this.dialogue.isOpen);
     if (!playing) {
       this.loop.resetAccumulator();
     }
+  }
+
+  private startNpcDialogue(npcId: NpcId, dialogueId: string): void {
+    const info = this.npcManager?.getInfo(npcId);
+    if (!info) return;
+    this.npcManager?.setTalking(npcId);
+    this.camera.setDialogueFocus({
+      x: info.position.x,
+      y: info.position.y + info.cameraFocusHeight,
+      z: info.position.z,
+    });
+    this.dialogue.start(dialogueId);
+  }
+
+  private registerChapter1Interactables(): void {
+    this.interaction.clear();
+
+    const registerNpc = (id: NpcId, label: string, getDialogueId: () => string): void => {
+      const info = this.npcManager?.getInfo(id);
+      if (!info) return;
+      this.interaction.register({
+        id: `npc-${id}`,
+        label,
+        position: info.position,
+        radius: 3.4,
+        colliderHandle: info.colliderHandle,
+        cameraFocusHeight: info.cameraFocusHeight,
+        isAvailable: () => this.npcManager?.getInfo(id)?.visible ?? false,
+        onInteract: () => {
+          this.startNpcDialogue(id, getDialogueId());
+        },
+      });
+    };
+
+    registerNpc('bram', 'Talk to Bram', () => selectBramDialogueId(this.storyFlags));
+    registerNpc('nila', 'Talk to Nila', () => selectNilaDialogueId(this.storyFlags));
+    registerNpc('pip', 'Talk to Pip', () => selectPipDialogueId(this.storyFlags));
+    registerNpc('elian', 'Speak with Elian', () => 'dlg_elian_lighthouse_intro');
+
+    // Elian's lamp pole pickup resting against the Village Square well.
+    this.interaction.register({
+      id: 'pickup-lamp-pole',
+      label: "Take Elian's Lamp Pole",
+      position: { x: 1.35, y: 1.6, z: 25.0 },
+      radius: 2.8,
+      cameraFocusHeight: 0.9,
+      isAvailable: () => this.storyFlags.met_nila && !this.storyFlags.has_lamp_pole,
+      onInteract: () => {
+        this.camera.setDialogueFocus({ x: 1.35, y: 2.4, z: 25.0 });
+        this.dialogue.start('dlg_pole_pickup');
+      },
+    });
+
+    // Great Lamp L1 (Village Square Bell Lamp).
+    const l1 = ISLAND_LAMPS.find((l) => l.id === 'L1');
+    if (l1) {
+      this.interaction.register({
+        id: 'lamp-L1',
+        label: 'Light Bell Lamp (L1)',
+        position: l1.position,
+        radius: 3.4,
+        cameraFocusHeight: 2.1,
+        isAvailable: () => !this.storyFlags.lit_L1,
+        onInteract: () => {
+          this.camera.setDialogueFocus({
+            x: l1.position.x,
+            y: l1.position.y + 2.3,
+            z: l1.position.z,
+          });
+          if (!this.storyFlags.has_lamp_pole) {
+            this.dialogue.start('dlg_lamp_L1_need_pole');
+          } else {
+            this.dialogue.start('dlg_lamp_L1_lit');
+          }
+        },
+      });
+    }
+  }
+
+  private applyStoryFlagsToWorld(): void {
+    // Objective HUD derived strictly from typed StoryFlags.
+    this.ui.objectiveText.textContent = deriveObjectiveText(this.storyFlags);
+
+    // Lamp pole pickup visibility vs Mira carrying the staff.
+    this.lampPoleProxy?.setVisible(!this.storyFlags.has_lamp_pole);
+    this.playerVisual.setStaffVisible(this.storyFlags.has_lamp_pole);
+
+    // Barriers & Great Lamps derived from flags.
+    this.islandState.setBarrierOpen('village', this.storyFlags.gate_B2_open);
+    this.islandState.setLampLit('L1', this.storyFlags.lit_L1);
+    this.islandState.setLampLit('L2', this.storyFlags.lit_L2);
+    this.islandState.setLampLit('L3', this.storyFlags.lit_L3);
+    this.islandState.setLampLit('L4', this.storyFlags.lit_L4);
+    this.islandState.setLampLit('L5', this.storyFlags.lit_L5);
+    this.islandWorld?.syncState(this.islandState);
+
+    // Elian appears on Lighthouse summit once L5 is lit.
+    this.npcManager?.setVisible('elian', this.storyFlags.lit_L5);
   }
 
   private handleResize(): void {
@@ -507,9 +699,10 @@ export class Game {
   }
 
   private fixedUpdate(fixedDt: number): void {
-    const tickInput = this.camera.isFreeCam
-      ? { moveX: 0, moveY: 0, run: false, jumpHeld: false, jumpPressed: false }
-      : this.input.consumeFixedTickInput();
+    const tickInput =
+      this.camera.isFreeCam || this.dialogue.isOpen
+        ? { moveX: 0, moveY: 0, run: false, jumpHeld: false, jumpPressed: false }
+        : this.input.consumeFixedTickInput();
     this.player.fixedUpdate(fixedDt, tickInput, this.camera.yaw);
     this.physics.step(fixedDt);
 
@@ -546,6 +739,24 @@ export class Game {
     }
 
     this.islandWorld?.update(clampedDt);
+    this.npcManager?.update(clampedDt, playerTelemetry.position);
+    this.lampPoleProxy?.update(clampedDt);
+    this.dialogue.update(clampedDt);
+
+    if (this.worldMode === 'island' && this.playing && !this.camera.isFreeCam && !this.dialogue.isOpen) {
+      this.interaction.update(
+        playerTelemetry.position,
+        playerTelemetry.yawRad,
+        this.physics,
+        this.player.collider,
+      );
+    } else {
+      this.interaction.setSuppressed(true);
+      if (this.playing && !this.camera.isFreeCam && !this.dialogue.isOpen) {
+        this.interaction.setSuppressed(false);
+      }
+    }
+
     this.physicsDebug.update(this.physics);
     this.renderer.render(this.scene, this.camera.camera);
 
