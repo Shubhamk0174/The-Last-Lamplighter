@@ -1,0 +1,240 @@
+import type { EventBus } from '../core/EventBus';
+import type { InputEventMap, InputSnapshot } from './actions';
+
+const MOVE_FORWARD_KEYS = new Set(['KeyW', 'ArrowUp']);
+const MOVE_BACKWARD_KEYS = new Set(['KeyS', 'ArrowDown']);
+const MOVE_LEFT_KEYS = new Set(['KeyA', 'ArrowLeft']);
+const MOVE_RIGHT_KEYS = new Set(['KeyD', 'ArrowRight']);
+const RUN_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
+const JUMP_KEYS = new Set(['Space']);
+const DEBUG_TOGGLE_KEYS = new Set(['Backquote']);
+
+const PREVENT_DEFAULT_KEYS = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Space',
+  'Backquote',
+]);
+
+/**
+ * Translates raw DOM keyboard, mouse, wheel, and pointer-lock events into
+ * semantic gameplay actions and queued edge-triggered deltas.
+ */
+export class InputManager {
+  private readonly targetElement: HTMLElement;
+  private readonly events: EventBus<InputEventMap>;
+
+  private readonly heldKeys = new Set<string>();
+  private jumpQueued = false;
+  private lookDeltaX = 0;
+  private lookDeltaY = 0;
+  private zoomDelta = 0;
+  private pointerLocked = false;
+  private active = true;
+
+  /** Tracks mouse drag fallback if pointer lock is blocked in a test environment. */
+  private readonly onKeyDownBound: (event: KeyboardEvent) => void;
+  private readonly onKeyUpBound: (event: KeyboardEvent) => void;
+  private readonly onMouseMoveBound: (event: MouseEvent) => void;
+  private readonly onWheelBound: (event: WheelEvent) => void;
+  private readonly onPointerLockChangeBound: () => void;
+  private readonly onWindowBlurBound: () => void;
+  private readonly onVisibilityChangeBound: () => void;
+
+  constructor(targetElement: HTMLElement, events: EventBus<InputEventMap>) {
+    this.targetElement = targetElement;
+    this.events = events;
+
+    this.onKeyDownBound = (event) => {
+      this.handleKeyDown(event);
+    };
+    this.onKeyUpBound = (event) => {
+      this.handleKeyUp(event);
+    };
+    this.onMouseMoveBound = (event) => {
+      this.handleMouseMove(event);
+    };
+    this.onWheelBound = (event) => {
+      this.handleWheel(event);
+    };
+    this.onPointerLockChangeBound = () => {
+      this.handlePointerLockChange();
+    };
+    this.onWindowBlurBound = () => {
+      this.clearHeldKeys();
+    };
+    this.onVisibilityChangeBound = () => {
+      if (document.hidden) {
+        this.clearHeldKeys();
+      }
+    };
+
+    window.addEventListener('keydown', this.onKeyDownBound);
+    window.addEventListener('keyup', this.onKeyUpBound);
+    window.addEventListener('mousemove', this.onMouseMoveBound);
+    this.targetElement.addEventListener('wheel', this.onWheelBound, { passive: false });
+    document.addEventListener('pointerlockchange', this.onPointerLockChangeBound);
+    window.addEventListener('blur', this.onWindowBlurBound);
+    document.addEventListener('visibilitychange', this.onVisibilityChangeBound);
+  }
+
+  get isPointerLocked(): boolean {
+    return this.pointerLocked;
+  }
+
+  setActive(active: boolean): void {
+    this.active = active;
+    if (!active) {
+      this.clearHeldKeys();
+      this.jumpQueued = false;
+      this.lookDeltaX = 0;
+      this.lookDeltaY = 0;
+      this.zoomDelta = 0;
+    }
+  }
+
+  requestPointerLock(): void {
+    if (document.pointerLockElement === this.targetElement) return;
+    try {
+      const result: unknown = this.targetElement.requestPointerLock();
+      if (result && typeof (result as Promise<void>).catch === 'function') {
+        (result as Promise<void>).catch(() => {
+          // Some headless or sandboxed browsers reject pointer lock silently.
+        });
+      }
+    } catch {
+      // Ignore pointer lock rejection; gameplay still accepts keyboard input.
+    }
+  }
+
+  exitPointerLock(): void {
+    if (document.pointerLockElement) {
+      document.exitPointerLock();
+    }
+  }
+
+  /** Reads continuous movement/action state and consumes edge-triggered jump press. */
+  consumeFixedTickInput(): Pick<
+    InputSnapshot,
+    'moveX' | 'moveY' | 'run' | 'jumpHeld' | 'jumpPressed'
+  > {
+    if (!this.active) {
+      return { moveX: 0, moveY: 0, run: false, jumpHeld: false, jumpPressed: false };
+    }
+
+    const forward = this.isAnyHeld(MOVE_FORWARD_KEYS) ? 1 : 0;
+    const backward = this.isAnyHeld(MOVE_BACKWARD_KEYS) ? 1 : 0;
+    const right = this.isAnyHeld(MOVE_RIGHT_KEYS) ? 1 : 0;
+    const left = this.isAnyHeld(MOVE_LEFT_KEYS) ? 1 : 0;
+
+    const jumpPressed = this.jumpQueued;
+    this.jumpQueued = false;
+
+    return {
+      moveX: right - left,
+      moveY: forward - backward,
+      run: this.isAnyHeld(RUN_KEYS),
+      jumpHeld: this.isAnyHeld(JUMP_KEYS),
+      jumpPressed,
+    };
+  }
+
+  /** Reads and clears per-render-frame camera look and zoom deltas. */
+  consumeCameraInput(): Pick<
+    InputSnapshot,
+    'lookDeltaX' | 'lookDeltaY' | 'zoomDelta' | 'pointerLocked'
+  > {
+    const snapshot = {
+      lookDeltaX: this.lookDeltaX,
+      lookDeltaY: this.lookDeltaY,
+      zoomDelta: this.zoomDelta,
+      pointerLocked: this.pointerLocked,
+    };
+    this.lookDeltaX = 0;
+    this.lookDeltaY = 0;
+    this.zoomDelta = 0;
+    return snapshot;
+  }
+
+  dispose(): void {
+    window.removeEventListener('keydown', this.onKeyDownBound);
+    window.removeEventListener('keyup', this.onKeyUpBound);
+    window.removeEventListener('mousemove', this.onMouseMoveBound);
+    this.targetElement.removeEventListener('wheel', this.onWheelBound);
+    document.removeEventListener('pointerlockchange', this.onPointerLockChangeBound);
+    window.removeEventListener('blur', this.onWindowBlurBound);
+    document.removeEventListener('visibilitychange', this.onVisibilityChangeBound);
+    this.clearHeldKeys();
+  }
+
+  private clearHeldKeys(): void {
+    this.heldKeys.clear();
+  }
+
+  private isAnyHeld(keys: Set<string>): boolean {
+    for (const code of keys) {
+      if (this.heldKeys.has(code)) return true;
+    }
+    return false;
+  }
+
+  private isTypingInFormField(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
+  private handleKeyDown(event: KeyboardEvent): void {
+    if (DEBUG_TOGGLE_KEYS.has(event.code)) {
+      if (!event.repeat) {
+        event.preventDefault();
+        this.events.emit('toggleDebug', undefined);
+      }
+      return;
+    }
+
+    if (this.isTypingInFormField(event.target)) {
+      return;
+    }
+
+    if (PREVENT_DEFAULT_KEYS.has(event.code)) {
+      event.preventDefault();
+    }
+
+    if (JUMP_KEYS.has(event.code) && !event.repeat && this.active) {
+      this.jumpQueued = true;
+    }
+
+    this.heldKeys.add(event.code);
+  }
+
+  private handleKeyUp(event: KeyboardEvent): void {
+    this.heldKeys.delete(event.code);
+  }
+
+  private handleMouseMove(event: MouseEvent): void {
+    if (!this.active || !this.pointerLocked) return;
+    // Guard against occasional giant jump spikes reported on pointer lock entry.
+    const maxDelta = 250;
+    const dx = Math.max(-maxDelta, Math.min(maxDelta, event.movementX));
+    const dy = Math.max(-maxDelta, Math.min(maxDelta, event.movementY));
+    this.lookDeltaX += dx;
+    this.lookDeltaY += dy;
+  }
+
+  private handleWheel(event: WheelEvent): void {
+    if (!this.active) return;
+    event.preventDefault();
+    const normalized = Math.sign(event.deltaY);
+    if (normalized !== 0) {
+      this.zoomDelta += normalized;
+    }
+  }
+
+  private handlePointerLockChange(): void {
+    this.pointerLocked = document.pointerLockElement === this.targetElement;
+    this.events.emit('pointerLockChanged', this.pointerLocked);
+  }
+}
