@@ -65,6 +65,10 @@ export class PlayerController {
   private groundedSafeTicks = 0;
   private lastSafePos: Vec3;
   private respawnCount = 0;
+  private respawnThresholdY: number;
+  private isUnsafeCollider: ((collider: RAPIER.Collider) => boolean) | null = null;
+  private onRespawnCallback: (() => void) | null = null;
+  private customSafePointGetter: (() => Vec3) | null = null;
 
   constructor(physics: PhysicsWorld, config: GameConfig) {
     this.physics = physics;
@@ -92,6 +96,46 @@ export class PlayerController {
     this.prevFeetPos = { ...spawn };
     this.currFeetPos = { ...spawn };
     this.lastSafePos = { ...spawn };
+    this.respawnThresholdY = config.player.respawnFallY;
+  }
+
+  configureWorldHooks(hooks: {
+    respawnThresholdY: number;
+    isUnsafeCollider?: (collider: RAPIER.Collider) => boolean;
+    getFallbackSafePoint?: () => Vec3;
+    onRespawn?: () => void;
+  }): void {
+    this.respawnThresholdY = hooks.respawnThresholdY;
+    this.isUnsafeCollider = hooks.isUnsafeCollider ?? null;
+    this.customSafePointGetter = hooks.getFallbackSafePoint ?? null;
+    this.onRespawnCallback = hooks.onRespawn ?? null;
+  }
+
+  teleportTo(feetPos: Vec3, yawRad?: number): void {
+    const bodyPos = {
+      x: feetPos.x,
+      y: feetPos.y + this.capsuleCenterOffsetY,
+      z: feetPos.z,
+    };
+    this.body.setTranslation(bodyPos, true);
+    this.body.setNextKinematicTranslation(bodyPos);
+    this.physics.world.propagateModifiedBodyPositionsToColliders();
+
+    this.prevFeetPos = { ...feetPos };
+    this.currFeetPos = { ...feetPos };
+    this.lastSafePos = { ...feetPos };
+    if (yawRad !== undefined) {
+      this.prevYawRad = yawRad;
+      this.currYawRad = yawRad;
+    }
+    this.horizontalVelocity = { x: 0, z: 0 };
+    this.slideVelocity = { x: 0, y: 0, z: 0 };
+    this.verticalVelocity = 0;
+    this.jumpTiming = { coyoteTimer: 0, jumpBufferTimer: 0 };
+    this.grounded = false;
+    this.sliding = false;
+    this.slopeAngleDeg = 0;
+    this.groundedSafeTicks = 0;
   }
 
   /** Re-applies live config values (called when debug panel sliders change). */
@@ -238,8 +282,8 @@ export class PlayerController {
       this.slopeAngleDeg = contactAnalysis.walkableSlopeAngleDeg;
       this.verticalVelocity = p.groundedStickVelocity;
 
-      // Record safe respawn point only on clearly walkable surfaces (not right at a steep edge).
-      if (this.slopeAngleDeg <= p.maxSlopeClimbAngleDeg - 2) {
+      // Record safe respawn point only on clearly walkable, stable surfaces.
+      if (this.slopeAngleDeg <= p.maxSlopeClimbAngleDeg - 2 && !contactAnalysis.standingOnUnsafe) {
         this.groundedSafeTicks += 1;
         if (this.groundedSafeTicks >= p.safePointGroundedTicks) {
           this.lastSafePos = { ...this.currFeetPos };
@@ -264,35 +308,17 @@ export class PlayerController {
       }
     }
 
-    // Respawn if fallen below world floor threshold.
-    if (this.currFeetPos.y < p.respawnFallY) {
+    // Respawn if fallen below world/deep-water threshold.
+    if (this.currFeetPos.y < this.respawnThresholdY) {
       this.respawn();
     }
   }
 
   respawn(): void {
-    const safe = this.lastSafePos;
-    const bodyPos = {
-      x: safe.x,
-      y: safe.y + this.capsuleCenterOffsetY,
-      z: safe.z,
-    };
-    this.body.setTranslation(bodyPos, true);
-    this.body.setNextKinematicTranslation(bodyPos);
-    this.physics.world.propagateModifiedBodyPositionsToColliders();
-
-    this.prevFeetPos = { ...safe };
-    this.currFeetPos = { ...safe };
-    this.prevYawRad = this.currYawRad;
-    this.horizontalVelocity = { x: 0, z: 0 };
-    this.slideVelocity = { x: 0, y: 0, z: 0 };
-    this.verticalVelocity = 0;
-    this.jumpTiming = { coyoteTimer: 0, jumpBufferTimer: 0 };
-    this.grounded = false;
-    this.sliding = false;
-    this.slopeAngleDeg = 0;
-    this.groundedSafeTicks = 0;
+    const safe = this.customSafePointGetter ? this.customSafePointGetter() : this.lastSafePos;
+    this.teleportTo(safe);
     this.respawnCount += 1;
+    this.onRespawnCallback?.();
   }
 
   getInterpolatedTransform(alpha: number): InterpolatedTransform {
@@ -328,6 +354,7 @@ export class PlayerController {
     steepSlopeAngleDeg: number;
     steepSlopeNormal: Vec3;
     hitCeiling: boolean;
+    standingOnUnsafe: boolean;
   } {
     const count = this.controller.numComputedCollisions();
     const maxClimbDeg = this.config.player.maxSlopeClimbAngleDeg;
@@ -338,6 +365,7 @@ export class PlayerController {
     let steepSlopeAngleDeg = 0;
     let steepSlopeNormal: Vec3 = { x: 0, y: 1, z: 0 };
     let hitCeiling = false;
+    let standingOnUnsafe = false;
 
     for (let i = 0; i < count; i += 1) {
       const collision = this.controller.computedCollision(i);
@@ -351,6 +379,10 @@ export class PlayerController {
 
       // Ignore nearly vertical walls (normal.y close to 0).
       if (n.y < 0.05) continue;
+
+      if (collision.collider && this.isUnsafeCollider?.(collision.collider)) {
+        standingOnUnsafe = true;
+      }
 
       const angleDeg = computeSlopeAngleDeg(n.y);
       if (angleDeg <= maxClimbDeg + 0.5) {
@@ -378,6 +410,7 @@ export class PlayerController {
       steepSlopeAngleDeg,
       steepSlopeNormal,
       hitCeiling,
+      standingOnUnsafe,
     };
   }
 }

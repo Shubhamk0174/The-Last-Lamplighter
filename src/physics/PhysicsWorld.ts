@@ -80,6 +80,18 @@ export class PhysicsWorld {
     return this.world.createCollider(colliderDesc, body);
   }
 
+  createStaticCylinder(
+    radius: number,
+    halfHeight: number,
+    position: { x: number; y: number; z: number },
+  ): RAPIER.Collider {
+    const body = this.world.createRigidBody(
+      RAPIER.RigidBodyDesc.fixed().setTranslation(position.x, position.y, position.z),
+    );
+    const colliderDesc = RAPIER.ColliderDesc.cylinder(halfHeight, radius).setFriction(0.5);
+    return this.world.createCollider(colliderDesc, body);
+  }
+
   createKinematicCapsule(
     radius: number,
     cylinderHalfHeight: number,
