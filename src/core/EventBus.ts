@@ -13,7 +13,7 @@ export class EventBus<EventMap extends { [K in keyof EventMap]: unknown }> {
       set = new Set();
       this.listeners.set(event, set);
     }
-    set.add(handler as EventHandler<never>);
+    set.add(handler);
     return () => {
       this.off(event, handler);
     };
@@ -22,7 +22,7 @@ export class EventBus<EventMap extends { [K in keyof EventMap]: unknown }> {
   off<K extends keyof EventMap>(event: K, handler: EventHandler<EventMap[K]>): void {
     const set = this.listeners.get(event);
     if (!set) return;
-    set.delete(handler as EventHandler<never>);
+    set.delete(handler);
     if (set.size === 0) {
       this.listeners.delete(event);
     }

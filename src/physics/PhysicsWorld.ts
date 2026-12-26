@@ -22,12 +22,12 @@ function eulerXYZToQuat(rx: number, ry: number, rz: number): RAPIER.Quaternion {
   const cz = Math.cos(rz * 0.5);
   const sz = Math.sin(rz * 0.5);
 
-  return {
-    x: sx * cy * cz + cx * sy * sz,
-    y: cx * sy * cz - sx * cy * sz,
-    z: cx * cy * sz + sx * sy * cz,
-    w: cx * cy * cz - sx * sy * sz,
-  };
+  return new RAPIER.Quaternion(
+    sx * cy * cz + cx * sy * sz,
+    cx * sy * cz - sx * cy * sz,
+    cx * cy * sz + sx * sy * cz,
+    cx * cy * cz - sx * sy * sz,
+  );
 }
 
 /**

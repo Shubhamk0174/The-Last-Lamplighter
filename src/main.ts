@@ -1,0 +1,74 @@
+import './styles.css';
+import { Game } from './core/Game';
+
+function isWebGL2Available(canvas: HTMLCanvasElement): boolean {
+  try {
+    const context = canvas.getContext('webgl2', {
+      antialias: true,
+      alpha: false,
+      depth: true,
+      stencil: false,
+    });
+    return Boolean(context);
+  } catch {
+    return false;
+  }
+}
+
+function getRequiredElement(id: string): HTMLElement {
+  const element = document.getElementById(id);
+  if (!element) {
+    throw new Error(`Missing required DOM element #${id}`);
+  }
+  return element;
+}
+
+async function bootstrap(): Promise<void> {
+  const canvas = getRequiredElement('game-canvas') as HTMLCanvasElement;
+  const loadingOverlay = getRequiredElement('loading-overlay');
+  const loadingStatus = getRequiredElement('loading-status');
+  const playOverlay = getRequiredElement('play-overlay');
+  const playButton = getRequiredElement('play-button') as HTMLButtonElement;
+  const errorOverlay = getRequiredElement('error-overlay');
+  const errorMessage = getRequiredElement('error-message');
+  const hudHint = getRequiredElement('hud-hint');
+  const debugContainer = getRequiredElement('debug-panel');
+
+  const showError = (message: string): void => {
+    loadingOverlay.classList.add('hidden');
+    playOverlay.classList.add('hidden');
+    errorMessage.textContent = message;
+    errorOverlay.classList.remove('hidden');
+  };
+
+  if (!isWebGL2Available(canvas)) {
+    showError(
+      'WebGL2 is not available in this browser or device. Please enable hardware acceleration or use a current desktop browser.',
+    );
+    return;
+  }
+
+  try {
+    loadingStatus.textContent = 'Loading Rapier physics & building test course…';
+    const game = await Game.create({
+      canvas,
+      playOverlay,
+      playButton,
+      hudHint,
+      debugContainer,
+    });
+
+    const cleanup = (): void => {
+      game.dispose();
+    };
+    window.addEventListener('beforeunload', cleanup, { once: true });
+
+    loadingOverlay.classList.add('hidden');
+    game.start();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    showError(`Failed to initialize game: ${message}`);
+  }
+}
+
+void bootstrap();

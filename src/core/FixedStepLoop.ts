@@ -107,8 +107,12 @@ export class FixedStepLoop {
     this.lastTimestampMs = timestampMs;
 
     this.advanceFrame(rawDt);
-    if (this.running) {
+    if (this.isActive()) {
       this.rafId = requestAnimationFrame(this.tick);
     }
   };
+
+  private isActive(): boolean {
+    return this.running;
+  }
 }

@@ -1,0 +1,433 @@
+import { DEFAULT_GAME_CONFIG, type GameConfig } from '../config/gameConfig';
+import type { PlayerTelemetry } from '../player/PlayerController';
+
+export interface DebugStatsSnapshot {
+  fps: number;
+  frameTimeMs: number;
+  drawCalls: number;
+  triangles: number;
+  player: PlayerTelemetry;
+  cameraDistance: number;
+}
+
+export interface DebugPanelCallbacks {
+  onToggleWireframe: (enabled: boolean) => void;
+  onConfigChanged: () => void;
+}
+
+interface SliderSpec {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  unit: string;
+  get: () => number;
+  set: (value: number) => void;
+  format: (value: number) => string;
+}
+
+/**
+ * Lightweight vanilla-DOM debug overlay toggled with the backquote (`) key.
+ * Displays live renderer/player telemetry, physics wireframe toggle, and tuning sliders.
+ */
+export class DebugPanel {
+  private readonly container: HTMLElement;
+  private readonly config: GameConfig;
+  private readonly callbacks: DebugPanelCallbacks;
+
+  private readonly valueNodes = new Map<string, HTMLElement>();
+  private readonly sliderInputs: { input: HTMLInputElement; readout: HTMLElement; spec: SliderSpec }[] =
+    [];
+  private readonly disposers: (() => void)[] = [];
+  private visible = false;
+  private wireframeEnabled = false;
+  private invertYCheckbox: HTMLInputElement | null = null;
+  private lastUiRefreshMs = 0;
+
+  constructor(container: HTMLElement, config: GameConfig, callbacks: DebugPanelCallbacks) {
+    this.container = container;
+    this.config = config;
+    this.callbacks = callbacks;
+
+    this.buildDom();
+    this.setVisible(false);
+  }
+
+  get isVisible(): boolean {
+    return this.visible;
+  }
+
+  toggle(): void {
+    this.setVisible(!this.visible);
+  }
+
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    this.container.classList.toggle('hidden', !visible);
+  }
+
+  update(stats: DebugStatsSnapshot, nowMs: number): void {
+    if (!this.visible) return;
+    // Throttle DOM text writes to ~15 Hz to avoid adding debug overhead to frame time.
+    if (nowMs - this.lastUiRefreshMs < 65) return;
+    this.lastUiRefreshMs = nowMs;
+
+    this.setStat('fps', stats.fps.toFixed(0));
+    this.setStat('frameTime', `${stats.frameTimeMs.toFixed(2)} ms`);
+    this.setStat('drawCalls', String(stats.drawCalls));
+    this.setStat('triangles', String(stats.triangles));
+    this.setStat('speed', `${stats.player.horizontalSpeed.toFixed(2)} m/s`);
+    this.setStat('grounded', stats.player.grounded ? 'yes' : 'no');
+    this.setStat('sliding', stats.player.sliding ? 'yes' : 'no');
+    this.setStat('slope', `${stats.player.slopeAngleDeg.toFixed(1)}°`);
+    this.setStat(
+      'pos',
+      `${stats.player.position.x.toFixed(2)}, ${stats.player.position.y.toFixed(2)}, ${stats.player.position.z.toFixed(2)}`,
+    );
+    this.setStat('camDist', `${stats.cameraDistance.toFixed(2)} m`);
+    this.setStat('respawns', String(stats.player.respawnCount));
+  }
+
+  dispose(): void {
+    for (const disposeFn of this.disposers) {
+      disposeFn();
+    }
+    this.disposers.length = 0;
+    this.valueNodes.clear();
+    this.sliderInputs.length = 0;
+    this.container.innerHTML = '';
+  }
+
+  private setStat(key: string, value: string): void {
+    const node = this.valueNodes.get(key);
+    if (node) node.textContent = value;
+  }
+
+  private buildDom(): void {
+    this.container.innerHTML = '';
+
+    const header = document.createElement('div');
+    header.className = 'debug-header';
+    const title = document.createElement('span');
+    title.textContent = 'DEBUG PANEL (`)';
+    header.appendChild(title);
+    this.container.appendChild(header);
+
+    const grid = document.createElement('div');
+    grid.className = 'debug-grid';
+    const rows: [string, string][] = [
+      ['fps', 'FPS'],
+      ['frameTime', 'Frame Time'],
+      ['drawCalls', 'Draw Calls'],
+      ['triangles', 'Triangles'],
+      ['speed', 'Player Speed'],
+      ['grounded', 'Grounded'],
+      ['sliding', 'Sliding'],
+      ['slope', 'Slope Angle'],
+      ['pos', 'Position (m)'],
+      ['camDist', 'Camera Dist'],
+      ['respawns', 'Respawns'],
+    ];
+
+    for (const [key, labelText] of rows) {
+      const label = document.createElement('div');
+      label.className = 'debug-label';
+      label.textContent = labelText;
+
+      const value = document.createElement('div');
+      value.className = 'debug-value';
+      value.textContent = '—';
+      this.valueNodes.set(key, value);
+
+      grid.appendChild(label);
+      grid.appendChild(value);
+    }
+    this.container.appendChild(grid);
+
+    // Toggles section.
+    const togglesSection = document.createElement('div');
+    togglesSection.className = 'debug-section';
+    const togglesTitle = document.createElement('div');
+    togglesTitle.className = 'debug-section-title';
+    togglesTitle.textContent = 'Toggles';
+    togglesSection.appendChild(togglesTitle);
+
+    togglesSection.appendChild(
+      this.createToggle('Physics Wireframe', this.wireframeEnabled, (checked) => {
+        this.wireframeEnabled = checked;
+        this.callbacks.onToggleWireframe(checked);
+      }),
+    );
+
+    const invertRow = this.createToggle('Invert Camera Y', this.config.camera.invertY, (checked) => {
+      this.config.camera.invertY = checked;
+      this.callbacks.onConfigChanged();
+    });
+    this.invertYCheckbox = invertRow.querySelector('input');
+    togglesSection.appendChild(invertRow);
+
+    this.container.appendChild(togglesSection);
+
+    // Live tuning sliders section.
+    const slidersSection = document.createElement('div');
+    slidersSection.className = 'debug-section';
+    const slidersTitle = document.createElement('div');
+    slidersTitle.className = 'debug-section-title';
+    slidersTitle.textContent = 'Live Tuning';
+    slidersSection.appendChild(slidersTitle);
+
+    const specs: SliderSpec[] = [
+      {
+        label: 'Walk Speed',
+        min: 0.5,
+        max: 6,
+        step: 0.1,
+        unit: 'm/s',
+        get: () => this.config.player.walkSpeed,
+        set: (v) => {
+          this.config.player.walkSpeed = v;
+        },
+        format: (v) => v.toFixed(1),
+      },
+      {
+        label: 'Run Speed',
+        min: 1.5,
+        max: 10,
+        step: 0.1,
+        unit: 'm/s',
+        get: () => this.config.player.runSpeed,
+        set: (v) => {
+          this.config.player.runSpeed = v;
+        },
+        format: (v) => v.toFixed(1),
+      },
+      {
+        label: 'Jump Height',
+        min: 0.3,
+        max: 2.0,
+        step: 0.05,
+        unit: 'm',
+        get: () => this.config.player.jumpHeight,
+        set: (v) => {
+          this.config.player.jumpHeight = v;
+        },
+        format: (v) => v.toFixed(2),
+      },
+      {
+        label: 'Gravity',
+        min: 8,
+        max: 40,
+        step: 0.5,
+        unit: 'm/s²',
+        get: () => this.config.physics.gravity,
+        set: (v) => {
+          this.config.physics.gravity = v;
+        },
+        format: (v) => v.toFixed(1),
+      },
+      {
+        label: 'Fall Gravity Mult',
+        min: 1.0,
+        max: 3.0,
+        step: 0.05,
+        unit: '×',
+        get: () => this.config.physics.fallGravityMultiplier,
+        set: (v) => {
+          this.config.physics.fallGravityMultiplier = v;
+        },
+        format: (v) => v.toFixed(2),
+      },
+      {
+        label: 'Coyote Time',
+        min: 0,
+        max: 0.3,
+        step: 0.01,
+        unit: 's',
+        get: () => this.config.player.coyoteTimeSec,
+        set: (v) => {
+          this.config.player.coyoteTimeSec = v;
+        },
+        format: (v) => `${Math.round(v * 1000)} ms`,
+      },
+      {
+        label: 'Jump Buffer',
+        min: 0,
+        max: 0.3,
+        step: 0.01,
+        unit: 's',
+        get: () => this.config.player.jumpBufferSec,
+        set: (v) => {
+          this.config.player.jumpBufferSec = v;
+        },
+        format: (v) => `${Math.round(v * 1000)} ms`,
+      },
+      {
+        label: 'Max Slope Climb',
+        min: 20,
+        max: 70,
+        step: 1,
+        unit: '°',
+        get: () => this.config.player.maxSlopeClimbAngleDeg,
+        set: (v) => {
+          this.config.player.maxSlopeClimbAngleDeg = v;
+          this.config.player.minSlopeSlideAngleDeg = v;
+        },
+        format: (v) => `${v.toFixed(0)}°`,
+      },
+      {
+        label: 'Autostep Height',
+        min: 0.05,
+        max: 0.6,
+        step: 0.05,
+        unit: 'm',
+        get: () => this.config.player.autostepMaxHeight,
+        set: (v) => {
+          this.config.player.autostepMaxHeight = v;
+        },
+        format: (v) => v.toFixed(2),
+      },
+      {
+        label: 'Snap To Ground',
+        min: 0,
+        max: 0.8,
+        step: 0.05,
+        unit: 'm',
+        get: () => this.config.player.snapToGroundDistance,
+        set: (v) => {
+          this.config.player.snapToGroundDistance = v;
+        },
+        format: (v) => v.toFixed(2),
+      },
+      {
+        label: 'Mouse Sensitivity',
+        min: 0.0005,
+        max: 0.006,
+        step: 0.0001,
+        unit: '',
+        get: () => this.config.camera.mouseSensitivity,
+        set: (v) => {
+          this.config.camera.mouseSensitivity = v;
+        },
+        format: (v) => v.toFixed(4),
+      },
+    ];
+
+    for (const spec of specs) {
+      slidersSection.appendChild(this.createSlider(spec));
+    }
+
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'debug-reset-btn';
+    resetBtn.textContent = 'Reset Tuning Defaults';
+    const onReset = (): void => {
+      this.resetDefaults();
+    };
+    resetBtn.addEventListener('click', onReset);
+    this.disposers.push(() => {
+      resetBtn.removeEventListener('click', onReset);
+    });
+    slidersSection.appendChild(resetBtn);
+
+    this.container.appendChild(slidersSection);
+  }
+
+  private createToggle(
+    labelText: string,
+    initial: boolean,
+    onChange: (checked: boolean) => void,
+  ): HTMLElement {
+    const label = document.createElement('label');
+    label.className = 'debug-toggle';
+
+    const span = document.createElement('span');
+    span.className = 'debug-label';
+    span.textContent = labelText;
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = initial;
+    const handler = (): void => {
+      onChange(input.checked);
+    };
+    input.addEventListener('change', handler);
+    this.disposers.push(() => {
+      input.removeEventListener('change', handler);
+    });
+
+    label.appendChild(span);
+    label.appendChild(input);
+    return label;
+  }
+
+  private createSlider(spec: SliderSpec): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'debug-slider';
+
+    const labelRow = document.createElement('div');
+    labelRow.className = 'debug-slider-label';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = spec.label;
+
+    const val = spec.get();
+    const readout = document.createElement('span');
+    readout.textContent = spec.unit && !spec.format(val).endsWith(spec.unit)
+      ? `${spec.format(val)} ${spec.unit}`
+      : spec.format(val);
+
+    labelRow.appendChild(nameSpan);
+    labelRow.appendChild(readout);
+
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = String(spec.min);
+    input.max = String(spec.max);
+    input.step = String(spec.step);
+    input.value = String(val);
+
+    const onInput = (): void => {
+      const numeric = Number(input.value);
+      spec.set(numeric);
+      const formatted = spec.format(numeric);
+      readout.textContent =
+        spec.unit && !formatted.endsWith(spec.unit) ? `${formatted} ${spec.unit}` : formatted;
+      this.callbacks.onConfigChanged();
+    };
+    input.addEventListener('input', onInput);
+    this.disposers.push(() => {
+      input.removeEventListener('input', onInput);
+    });
+
+    this.sliderInputs.push({ input, readout, spec });
+
+    wrap.appendChild(labelRow);
+    wrap.appendChild(input);
+    return wrap;
+  }
+
+  private resetDefaults(): void {
+    Object.assign(this.config.physics, DEFAULT_GAME_CONFIG.physics);
+    Object.assign(this.config.player, {
+      ...DEFAULT_GAME_CONFIG.player,
+      spawnPosition: { ...DEFAULT_GAME_CONFIG.player.spawnPosition },
+    });
+    Object.assign(this.config.camera, DEFAULT_GAME_CONFIG.camera);
+
+    for (const entry of this.sliderInputs) {
+      const val = entry.spec.get();
+      entry.input.value = String(val);
+      const formatted = entry.spec.format(val);
+      entry.readout.textContent =
+        entry.spec.unit && !formatted.endsWith(entry.spec.unit)
+          ? `${formatted} ${entry.spec.unit}`
+          : formatted;
+    }
+
+    if (this.invertYCheckbox) {
+      this.invertYCheckbox.checked = this.config.camera.invertY;
+    }
+
+    this.callbacks.onConfigChanged();
+  }
+}
