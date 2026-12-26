@@ -1,0 +1,1114 @@
+/**
+ * Typed, deterministic data model for Hollowmere Island (Phase 2 greybox).
+ *
+ * Coordinate convention:
+ * - Origin (0, 0) at island center
+ * - +X east, -Z north, +Y up
+ * - Island ~120 m across (terrain mesh extends to ±70 m for ocean drop-off)
+ *
+ * Every building, lamp, prop, and instanced cluster carries an `assetId` matching
+ * `docs/ART_REFERENCE.md` so greybox blocks can later be swapped for GLBs without
+ * changing gameplay or physics code.
+ */
+
+export type ZoneId = 'dock' | 'village' | 'orchard' | 'marsh' | 'chapel' | 'lighthouse';
+
+export type LampId = 'L1' | 'L2' | 'L3' | 'L4' | 'L5';
+
+export type ShortcutId = 'S1' | 'S2';
+
+export interface Vec2XZ {
+  x: number;
+  z: number;
+}
+
+export interface Vec3XYZ {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface PathWaypoint {
+  x: number;
+  z: number;
+  y: number;
+}
+
+export interface IslandPathDef {
+  id: string;
+  label: string;
+  category: 'main' | 'shortcut' | 'loop-return';
+  width: number;
+  waypoints: PathWaypoint[];
+  /** If true, the terrain heightfield grades itself smoothly onto this spline. */
+  gradeTerrain: boolean;
+  /** Optional shortcut ID gating this path. */
+  shortcutId?: ShortcutId;
+}
+
+export interface ZoneDef {
+  id: ZoneId;
+  index: number; // 1..6 for teleport hotkeys
+  name: string;
+  subtitle: string;
+  center: Vec2XZ;
+  triggerRadius: number;
+  /** Safe respawn position (x, z); y is sampled or overridden if elevated (pier/boardwalk). */
+  safePoint: Vec3XYZ;
+  /** Optional fog barrier blocking entry from the previous chapter zone (zones 2..6). */
+  barrier?: FogBarrierDef;
+  /** Optional great lamp located in this zone. */
+  lampId?: LampId;
+  /** Map display color (hex string). */
+  color: string;
+}
+
+export interface FogBarrierDef {
+  id: string;
+  zoneId: ZoneId;
+  label: string;
+  position: Vec3XYZ;
+  yawRad: number;
+  width: number;
+  height: number;
+  depth: number;
+}
+
+export interface ShortcutGateDef {
+  id: ShortcutId;
+  label: string;
+  unlocksWithLamp: LampId;
+  position: Vec3XYZ;
+  yawRad: number;
+  width: number;
+  height: number;
+  depth: number;
+}
+
+export interface LampDef {
+  id: LampId;
+  zoneId: ZoneId;
+  assetId: string;
+  label: string;
+  position: Vec3XYZ;
+  height: number;
+}
+
+export interface StructureDef {
+  id: string;
+  assetId: string;
+  zoneId: ZoneId;
+  kind:
+    | 'pier'
+    | 'ferry'
+    | 'rowboat'
+    | 'well'
+    | 'cottage'
+    | 'bakery'
+    | 'orchard-shed'
+    | 'windmill'
+    | 'windmill-crank'
+    | 'chapel-ruins'
+    | 'chapel-mirror'
+    | 'lighthouse'
+    | 'keeper-cottage'
+    | 'boardwalk'
+    | 'stepping-stone';
+  position: Vec3XYZ;
+  size: Vec3XYZ;
+  yawRad: number;
+  color: number;
+  /** False for narrow/unstable surfaces like stepping stones so safe points ignore them. */
+  safeSurface: boolean;
+  /** Whether to generate primitive collision geometry decoupled from visuals. */
+  solid: boolean;
+}
+
+export interface InstanceTransform {
+  position: Vec3XYZ;
+  rotationY: number;
+  scale: number;
+}
+
+export interface InstancedClusterDef {
+  id: string;
+  assetId: string;
+  kind: 'pine' | 'apple' | 'marsh-tree' | 'rock' | 'fence' | 'reed';
+  collides: boolean;
+  colliderRadius?: number;
+  colliderHeight?: number;
+  instances: InstanceTransform[];
+}
+
+export const ISLAND_WORLD_HALF_SIZE = 70;
+export const ISLAND_GRID_SEGMENTS = 112;
+export const WATER_LEVEL_Y = -0.35;
+export const DEEP_WATER_RESPAWN_Y = -1.05; // > 0.70 m below water surface
+export const FALL_RESPAWN_Y = -6.0;
+
+/**
+ * Main loop + return spine + 2 unlockable shortcuts.
+ * Waypoints are spaced tightly so terrain grading keeps slopes gentle (<= 22 deg).
+ */
+export const ISLAND_PATHS: IslandPathDef[] = [
+  {
+    id: 'dock-to-village',
+    label: 'Dock → Village',
+    category: 'main',
+    width: 3.0,
+    gradeTerrain: true,
+    waypoints: [
+      { x: 0, z: 45.0, y: 0.7 },
+      { x: 5.5, z: 42.5, y: 0.9 },
+      { x: 10.5, z: 37.5, y: 1.2 },
+      { x: 11.2, z: 31.5, y: 1.45 },
+      { x: 6.5, z: 27.2, y: 1.6 },
+      { x: 0, z: 25.0, y: 1.6 },
+    ],
+  },
+  {
+    id: 'village-to-orchard',
+    label: 'Village → Orchard',
+    category: 'main',
+    width: 3.0,
+    gradeTerrain: true,
+    waypoints: [
+      { x: -3.5, z: 24.5, y: 1.6 },
+      { x: -12.0, z: 20.5, y: 1.65 },
+      { x: -19.5, z: 14.0, y: 1.75 },
+      { x: -27.0, z: 10.5, y: 1.85 },
+      { x: -35.0, z: 8.5, y: 2.0 },
+      { x: -39.0, z: 3.0, y: 2.6 },
+      { x: -35.0, z: 0.0, y: 3.4 },
+    ],
+  },
+  {
+    id: 'orchard-to-marsh',
+    label: 'Orchard → Marsh',
+    category: 'main',
+    width: 2.8,
+    gradeTerrain: true,
+    waypoints: [
+      { x: -33.0, z: 2.0, y: 3.0 },
+      { x: -26.0, z: 6.5, y: 2.0 },
+      { x: -16.0, z: 9.5, y: 1.75 },
+      { x: -6.0, z: 11.5, y: 1.65 },
+      { x: 4.0, z: 11.0, y: 1.6 },
+      { x: 14.0, z: 10.5, y: 1.15 },
+      { x: 19.5, z: 9.5, y: 0.65 },
+    ],
+  },
+  {
+    id: 'marsh-to-chapel',
+    label: 'Marsh → Chapel',
+    category: 'main',
+    width: 2.6,
+    gradeTerrain: true,
+    waypoints: [
+      { x: 35.5, z: -9.5, y: 0.65 },
+      { x: 35.0, z: -15.0, y: 1.6 },
+      { x: 32.5, z: -20.5, y: 3.1 },
+      { x: 28.0, z: -24.5, y: 4.4 },
+      { x: 28.0, z: -29.0, y: 4.8 },
+    ],
+  },
+  {
+    id: 'chapel-to-lighthouse',
+    label: 'Chapel → Lighthouse',
+    category: 'main',
+    width: 2.8,
+    gradeTerrain: true,
+    waypoints: [
+      { x: 22.0, z: -30.5, y: 4.7 },
+      { x: 14.5, z: -32.0, y: 4.5 },
+      { x: 6.0, z: -33.5, y: 4.9 },
+      { x: -3.5, z: -32.5, y: 6.2 },
+      { x: -12.5, z: -33.5, y: 7.6 },
+      { x: -18.5, z: -38.5, y: 9.2 },
+      { x: -17.5, z: -45.5, y: 10.6 },
+      { x: -11.5, z: -47.5, y: 11.6 },
+      { x: -5.0, z: -43.0, y: 12.0 },
+    ],
+  },
+  {
+    id: 'lighthouse-to-village',
+    label: 'Lighthouse → Village (Loop Return)',
+    category: 'loop-return',
+    width: 2.6,
+    gradeTerrain: true,
+    waypoints: [
+      { x: -5.0, z: -35.0, y: 6.4 },
+      { x: -7.5, z: -26.0, y: 4.0 },
+      { x: -8.0, z: -15.0, y: 2.5 },
+      { x: -7.0, z: -4.0, y: 1.8 },
+      { x: -5.5, z: 7.0, y: 1.65 },
+      { x: -2.0, z: 17.5, y: 1.6 },
+      { x: 0.0, z: 25.0, y: 1.6 },
+    ],
+  },
+  {
+    id: 'shortcut-s1',
+    label: 'Shortcut S1: Village ↔ Chapel Spine',
+    category: 'shortcut',
+    shortcutId: 'S1',
+    width: 2.4,
+    gradeTerrain: true,
+    waypoints: [
+      { x: 2.0, z: 19.0, y: 1.6 },
+      { x: 7.0, z: 10.0, y: 1.55 },
+      { x: 11.5, z: 0.0, y: 1.8 },
+      { x: 13.5, z: -11.0, y: 2.8 },
+      { x: 17.5, z: -20.5, y: 4.1 },
+      { x: 23.0, z: -26.0, y: 4.6 },
+    ],
+  },
+  {
+    id: 'shortcut-s2',
+    label: 'Shortcut S2: Orchard ↔ Lighthouse',
+    category: 'shortcut',
+    shortcutId: 'S2',
+    width: 2.4,
+    gradeTerrain: true,
+    waypoints: [
+      { x: -28.0, z: -9.5, y: 3.1 },
+      { x: -23.5, z: -18.5, y: 4.8 },
+      { x: -19.5, z: -26.5, y: 6.4 },
+      { x: -15.0, z: -33.5, y: 7.8 },
+    ],
+  },
+];
+
+export const ISLAND_ZONES: ZoneDef[] = [
+  {
+    id: 'dock',
+    index: 1,
+    name: 'Dock',
+    subtitle: 'Chapter 1 · Arrival Pier',
+    center: { x: 0, z: 50 },
+    triggerRadius: 11,
+    safePoint: { x: 0, y: 0.85, z: 52 },
+    color: '#6da3c7',
+  },
+  {
+    id: 'village',
+    index: 2,
+    name: 'Village Square',
+    subtitle: 'Chapter 1 · Great Lamp L1',
+    center: { x: 0, z: 25 },
+    triggerRadius: 14,
+    safePoint: { x: 2.5, y: 1.65, z: 27.5 },
+    lampId: 'L1',
+    barrier: {
+      id: 'B2',
+      zoneId: 'village',
+      label: 'Village Gate',
+      position: { x: 10.6, y: 2.8, z: 34.8 },
+      yawRad: -0.22,
+      width: 5.5,
+      height: 4.0,
+      depth: 0.6,
+    },
+    color: '#d9a459',
+  },
+  {
+    id: 'orchard',
+    index: 3,
+    name: 'Orchard & Windmill',
+    subtitle: 'Chapter 2 · Great Lamp L2',
+    center: { x: -35, z: 0 },
+    triggerRadius: 17,
+    safePoint: { x: -29.5, y: 2.05, z: 8.5 },
+    lampId: 'L2',
+    barrier: {
+      id: 'B3',
+      zoneId: 'orchard',
+      label: 'Orchard Fog Barrier',
+      position: { x: -18.8, y: 3.3, z: 14.4 },
+      yawRad: -0.78,
+      width: 5.5,
+      height: 4.0,
+      depth: 0.6,
+    },
+    color: '#7ab06c',
+  },
+  {
+    id: 'marsh',
+    index: 4,
+    name: 'Hollowmere Marsh',
+    subtitle: 'Chapter 3 · Great Lamp L3',
+    center: { x: 35, z: 5 },
+    triggerRadius: 16,
+    safePoint: { x: 20.5, y: 0.72, z: 9.2 },
+    lampId: 'L3',
+    barrier: {
+      id: 'B4',
+      zoneId: 'marsh',
+      label: 'Marsh Fog Barrier',
+      position: { x: 14.8, y: 2.6, z: 10.4 },
+      yawRad: Math.PI * 0.5,
+      width: 5.5,
+      height: 4.0,
+      depth: 0.6,
+    },
+    color: '#5a9488',
+  },
+  {
+    id: 'chapel',
+    index: 5,
+    name: 'Chapel Ruins',
+    subtitle: 'Chapter 4 · Great Lamp L4',
+    center: { x: 28, z: -30 },
+    triggerRadius: 15,
+    safePoint: { x: 28, y: 4.88, z: -22.5 },
+    lampId: 'L4',
+    barrier: {
+      id: 'B5',
+      zoneId: 'chapel',
+      label: 'Chapel Fog Barrier',
+      position: { x: 34.8, y: 3.2, z: -13.5 },
+      yawRad: 0.15,
+      width: 5.5,
+      height: 4.0,
+      depth: 0.6,
+    },
+    color: '#9b8bb8',
+  },
+  {
+    id: 'lighthouse',
+    index: 6,
+    name: 'Lighthouse Hill',
+    subtitle: 'Chapter 5 · Great Lamp L5',
+    center: { x: -5, z: -45 },
+    triggerRadius: 13,
+    safePoint: { x: -4.5, y: 12.08, z: -41.5 },
+    lampId: 'L5',
+    barrier: {
+      id: 'B6',
+      zoneId: 'lighthouse',
+      label: 'Lighthouse Fog Barrier',
+      position: { x: 6.2, y: 6.5, z: -33.4 },
+      yawRad: Math.PI * 0.45,
+      width: 5.5,
+      height: 4.2,
+      depth: 0.6,
+    },
+    color: '#e6c173',
+  },
+];
+
+export const ISLAND_SHORTCUT_GATES: ShortcutGateDef[] = [
+  {
+    id: 'S1',
+    label: 'Spine Gate (S1)',
+    unlocksWithLamp: 'L3',
+    position: { x: 9.2, y: 2.9, z: 5.0 },
+    yawRad: 0.45,
+    width: 4.6,
+    height: 3.4,
+    depth: 0.55,
+  },
+  {
+    id: 'S2',
+    label: 'Cliffside Gate (S2)',
+    unlocksWithLamp: 'L4',
+    position: { x: -23.0, y: 6.1, z: -19.5 },
+    yawRad: 0.55,
+    width: 4.6,
+    height: 3.4,
+    depth: 0.55,
+  },
+];
+
+export const ISLAND_LAMPS: LampDef[] = [
+  {
+    id: 'L1',
+    zoneId: 'village',
+    assetId: 'LAMP_L1_VILLAGE',
+    label: 'Village Bell Lamp (L1)',
+    position: { x: 3.5, y: 1.6, z: 22.8 },
+    height: 3.8,
+  },
+  {
+    id: 'L2',
+    zoneId: 'orchard',
+    assetId: 'LAMP_L2_ORCHARD',
+    label: 'Orchard Vine Lamp (L2)',
+    position: { x: -29.8, y: 2.2, z: 4.8 },
+    height: 3.8,
+  },
+  {
+    id: 'L3',
+    zoneId: 'marsh',
+    assetId: 'LAMP_L3_MARSH',
+    label: 'Leaning Marsh Lamp (L3)',
+    position: { x: 35.2, y: 0.6, z: 4.8 },
+    height: 3.6,
+  },
+  {
+    id: 'L4',
+    zoneId: 'chapel',
+    assetId: 'LAMP_L4_CHAPEL',
+    label: 'Chapel Gothic Lamp (L4)',
+    position: { x: 28.0, y: 4.8, z: -20.8 },
+    height: 4.0,
+  },
+  {
+    id: 'L5',
+    zoneId: 'lighthouse',
+    assetId: 'LAMP_L5_LIGHTHOUSE',
+    label: 'Lighthouse Fresnel Lamp (L5)',
+    position: { x: -5.0, y: 12.0, z: -39.2 },
+    height: 4.0,
+  },
+];
+
+// -----------------------------------------------------------------------------
+// Terrain height math (shared identically by Three.js mesh & Rapier trimesh)
+// -----------------------------------------------------------------------------
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function distToSegmentWithT(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): { dist: number; t: number } {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq <= 1e-8) {
+    return { dist: Math.hypot(px - ax, pz - az), t: 0 };
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+  const cx = ax + dx * t;
+  const cz = az + dz * t;
+  return { dist: Math.hypot(px - cx, pz - cz), t };
+}
+
+function gaussianBump(x: number, z: number, cx: number, cz: number, radius: number): number {
+  const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+  return Math.exp(-dSq / (2 * radius * radius));
+}
+
+function plateauHeight(
+  x: number,
+  z: number,
+  cx: number,
+  cz: number,
+  innerRadius: number,
+  outerRadius: number,
+): number {
+  const d = Math.hypot(x - cx, z - cz);
+  return 1 - smoothstep(innerRadius, outerRadius, d);
+}
+
+/**
+ * Computes the deterministic terrain elevation at any world (x, z) point.
+ * Used identically for visual geometry, physics trimesh, asset placement, and unit tests.
+ */
+export function sampleIslandHeight(x: number, z: number): number {
+  // Slightly organic coastline around ~56-60 m radius.
+  const angle = Math.atan2(z, x);
+  const coastRadius =
+    55.5 + 3.2 * Math.sin(angle * 3 + 0.6) + 2.2 * Math.cos(angle * 5 - 0.8);
+  const distCenter = Math.hypot(x, z);
+
+  // Island base silhouette dropping cleanly below ocean level outside the coast.
+  let h = -3.4 + 4.9 * (1 - smoothstep(coastRadius - 9, coastRadius + 5, distCenter));
+
+  // Village Square plateau (+1.6 m)
+  const villageFlat = plateauHeight(x, z, 0, 25, 11.5, 19);
+  h = h * (1 - villageFlat) + 1.6 * villageFlat;
+
+  // Dock southern cove cut (shallow beach leading out to pier)
+  const dockCove = plateauHeight(x, z, 0, 50, 7, 13);
+  h = h * (1 - dockCove) + -1.2 * dockCove;
+
+  // Orchard flat terrace (+1.8 m)
+  const orchardFlat = plateauHeight(x, z, -35, 2, 11, 20);
+  h = h * (1 - orchardFlat) + 1.8 * orchardFlat;
+
+  // Windmill rise (+4.6 m)
+  const millRise = plateauHeight(x, z, -38.5, -3.5, 5.5, 12.5);
+  h = Math.max(h, 4.6 * millRise + h * (1 - millRise) * 0.15);
+  if (millRise > 0.001) {
+    h = h * (1 - millRise) + 4.6 * millRise;
+  }
+
+  // Marsh basin (-1.3 m deep water pockets framed by low grassy banks)
+  const marshBasin = plateauHeight(x, z, 34.5, 2.5, 10.5, 17.5);
+  if (marshBasin > 0.001) {
+    const pocket = -1.35 + 0.45 * Math.sin(x * 0.35) * Math.cos(z * 0.35);
+    h = h * (1 - marshBasin) + pocket * marshBasin;
+  }
+
+  // Central scenic pond (-1.2 m)
+  const pond = plateauHeight(x, z, 1.5, -4.5, 4.8, 8.8);
+  h = h * (1 - pond) + -1.25 * pond;
+
+  // Chapel ruins raised stone terrace (+4.8 m)
+  const chapelPlateau = plateauHeight(x, z, 28, -30, 10.5, 19);
+  h = h * (1 - chapelPlateau) + 4.8 * chapelPlateau;
+
+  // Lighthouse Hill (+12.0 m dramatic rocky peak)
+  const lhPlateau = plateauHeight(x, z, -5, -45, 8.2, 22);
+  h = h * (1 - lhPlateau) + 12.0 * lhPlateau;
+
+  // Subtle decorative perimeter hills so silhouette feels natural.
+  h += 1.6 * gaussianBump(x, z, -44, -26, 7);
+  h += 1.3 * gaussianBump(x, z, 44, -20, 6);
+
+  // Smoothly grade main paths, return spine, and shortcuts onto their exact splines.
+  for (const path of ISLAND_PATHS) {
+    if (!path.gradeTerrain) continue;
+    let bestDist = Number.POSITIVE_INFINITY;
+    let bestY = h;
+    for (let i = 0; i < path.waypoints.length - 1; i += 1) {
+      const a = path.waypoints[i];
+      const b = path.waypoints[i + 1];
+      if (!a || !b) continue;
+      const { dist, t } = distToSegmentWithT(x, z, a.x, a.z, b.x, b.z);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestY = a.y + (b.y - a.y) * t;
+      }
+    }
+    const halfW = path.width * 0.5 + 0.6;
+    const blend = 1 - smoothstep(halfW, halfW + 2.4, bestDist);
+    if (blend > 0.001) {
+      h = h * (1 - blend) + bestY * blend;
+    }
+  }
+
+  return h;
+}
+
+/**
+ * Returns true if (x, z) lies close to any graded path center (used for path coloring
+ * and ensuring trees/rocks never spawn on walkable roads).
+ */
+export function distanceToNearestPath(x: number, z: number): number {
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const path of ISLAND_PATHS) {
+    for (let i = 0; i < path.waypoints.length - 1; i += 1) {
+      const a = path.waypoints[i];
+      const b = path.waypoints[i + 1];
+      if (!a || !b) continue;
+      const { dist } = distToSegmentWithT(x, z, a.x, a.z, b.x, b.z);
+      if (dist < bestDist) bestDist = dist;
+    }
+  }
+  return bestDist;
+}
+
+// -----------------------------------------------------------------------------
+// Static greybox structures & buildings (decoupled footprints + colliders)
+// -----------------------------------------------------------------------------
+
+export const BOARDWALK_POINTS: Vec2XZ[] = [
+  { x: 19.5, z: 9.5 },
+  { x: 24.0, z: 9.0 },
+  { x: 28.5, z: 7.2 },
+  { x: 32.2, z: 5.5 },
+  { x: 35.0, z: 4.5 }, // Marsh L3 island hub
+  { x: 36.2, z: 1.0 },
+  { x: 33.8, z: -2.8 },
+  { x: 33.8, z: -6.5 },
+  { x: 35.5, z: -9.5 },
+];
+
+export const STEPPING_STONES: Vec2XZ[] = [
+  { x: 38.2, z: 7.2 },
+  { x: 40.2, z: 5.2 },
+  { x: 40.6, z: 2.6 },
+  { x: 39.2, z: 0.2 },
+  { x: 37.8, z: -2.0 },
+  { x: 37.0, z: -4.6 },
+  { x: 36.6, z: -7.2 },
+];
+
+export const ISLAND_STRUCTURES: StructureDef[] = [
+  // Zone 1: Dock
+  {
+    id: 'dock-pier-main',
+    assetId: 'STRUCT_PIER',
+    zoneId: 'dock',
+    kind: 'pier',
+    position: { x: 0, y: 0.55, z: 51.0 },
+    size: { x: 3.4, y: 0.3, z: 14.0 },
+    yawRad: 0,
+    color: 0x8f6b47,
+    safeSurface: true,
+    solid: true,
+  },
+  {
+    id: 'dock-pier-spur-west',
+    assetId: 'STRUCT_PIER',
+    zoneId: 'dock',
+    kind: 'pier',
+    position: { x: -3.2, y: 0.55, z: 52.5 },
+    size: { x: 3.2, y: 0.3, z: 2.8 },
+    yawRad: 0,
+    color: 0x8f6b47,
+    safeSurface: true,
+    solid: true,
+  },
+  {
+    id: 'dock-ferry',
+    assetId: 'PROP_ROWBOAT',
+    zoneId: 'dock',
+    kind: 'ferry',
+    position: { x: 3.8, y: 0.0, z: 54.0 },
+    size: { x: 2.4, y: 1.0, z: 6.2 },
+    yawRad: 0.06,
+    color: 0x45637c,
+    safeSurface: false,
+    solid: true,
+  },
+  {
+    id: 'dock-rowboat',
+    assetId: 'PROP_ROWBOAT',
+    zoneId: 'dock',
+    kind: 'rowboat',
+    position: { x: -3.8, y: -0.05, z: 55.6 },
+    size: { x: 1.4, y: 0.7, z: 3.6 },
+    yawRad: -0.25,
+    color: 0x5c7c94,
+    safeSurface: false,
+    solid: false,
+  },
+
+  // Zone 2: Village Square
+  {
+    id: 'village-well',
+    assetId: 'PROP_SET_VILLAGE',
+    zoneId: 'village',
+    kind: 'well',
+    position: { x: 0, y: 1.6, z: 25.0 },
+    size: { x: 2.1, y: 2.6, z: 2.1 },
+    yawRad: 0,
+    color: 0x7e8388,
+    safeSurface: false,
+    solid: true,
+  },
+  {
+    id: 'village-bakery',
+    assetId: 'BLD_BAKERY',
+    zoneId: 'village',
+    kind: 'bakery',
+    position: { x: 9.8, y: 1.6, z: 22.0 },
+    size: { x: 6.8, y: 5.8, z: 6.5 },
+    yawRad: -Math.PI * 0.5,
+    color: 0xc27b5b,
+    safeSurface: false,
+    solid: true,
+  },
+  {
+    id: 'village-cottage-1',
+    assetId: 'BLD_COTTAGE',
+    zoneId: 'village',
+    kind: 'cottage',
+    position: { x: -9.8, y: 1.6, z: 23.0 },
+    size: { x: 5.8, y: 5.5, z: 6.2 },
+    yawRad: Math.PI * 0.5,
+    color: 0x6b7f91,
+    safeSurface: false,
+    solid: true,
+  },
+  {
+    id: 'village-cottage-2',
+    assetId: 'BLD_COTTAGE',
+    zoneId: 'village',
+    kind: 'cottage',
+    position: { x: -7.5, y: 1.6, z: 32.0 },
+    size: { x: 5.6, y: 5.2, z: 6.0 },
+    yawRad: Math.PI * 0.35,
+    color: 0x73848e,
+    safeSurface: false,
+    solid: true,
+  },
+  {
+    id: 'village-cottage-3',
+    assetId: 'BLD_COTTAGE',
+    zoneId: 'village',
+    kind: 'cottage',
+    position: { x: 5.0, y: 1.6, z: 33.8 },
+    size: { x: 5.4, y: 5.0, z: 5.6 },
+    yawRad: -Math.PI * 0.25,
+    color: 0x877b70,
+    safeSurface: false,
+    solid: true,
+  },
+
+  // Zone 3: Orchard & Windmill
+  {
+    id: 'orchard-windmill',
+    assetId: 'BLD_WINDMILL',
+    zoneId: 'orchard',
+    kind: 'windmill',
+    position: { x: -38.5, y: 4.6, z: -3.5 },
+    size: { x: 5.8, y: 10.5, z: 5.8 },
+    yawRad: 0.4,
+    color: 0xb09f89,
+    safeSurface: false,
+    solid: true,
+  },
+  {
+    id: 'orchard-crank',
+    assetId: 'PROP_WINDMILL_CRANK',
+    zoneId: 'orchard',
+    kind: 'windmill-crank',
+    position: { x: -33.2, y: 4.35, z: -1.8 },
+    size: { x: 1.3, y: 1.4, z: 1.0 },
+    yawRad: 0.5,
+    color: 0x5c646c,
+    safeSurface: false,
+    solid: true,
+  },
+  {
+    id: 'orchard-shed',
+    assetId: 'BLD_ORCHARD_SHED',
+    zoneId: 'orchard',
+    kind: 'orchard-shed',
+    position: { x: -24.5, y: 2.0, z: -2.0 },
+    size: { x: 4.2, y: 3.4, z: 3.6 },
+    yawRad: -0.2,
+    color: 0x8a6d4e,
+    safeSurface: false,
+    solid: true,
+  },
+
+  // Zone 4: Marsh Hub Deck (L3 stands on solid center platform)
+  {
+    id: 'marsh-hub-deck',
+    assetId: 'STRUCT_FOOTBRIDGE',
+    zoneId: 'marsh',
+    kind: 'boardwalk',
+    position: { x: 35.0, y: 0.45, z: 4.8 },
+    size: { x: 4.8, y: 0.3, z: 4.8 },
+    yawRad: 0,
+    color: 0x7b634a,
+    safeSurface: true,
+    solid: true,
+  },
+
+  // Zone 5: Chapel Ruins & 3 Rotating Mirrors
+  {
+    id: 'chapel-ruins',
+    assetId: 'BLD_CHAPEL_RUINS',
+    zoneId: 'chapel',
+    kind: 'chapel-ruins',
+    position: { x: 28.0, y: 4.8, z: -31.0 },
+    size: { x: 9.2, y: 8.2, z: 11.5 },
+    yawRad: 0,
+    color: 0x9b9a94,
+    safeSurface: false,
+    solid: true,
+  },
+  {
+    id: 'chapel-mirror-1',
+    assetId: 'PROP_CHAPEL_MIRROR',
+    zoneId: 'chapel',
+    kind: 'chapel-mirror',
+    position: { x: 22.8, y: 4.8, z: -24.8 },
+    size: { x: 1.2, y: 2.0, z: 1.2 },
+    yawRad: 0.65,
+    color: 0xc2a25a,
+    safeSurface: false,
+    solid: true,
+  },
+  {
+    id: 'chapel-mirror-2',
+    assetId: 'PROP_CHAPEL_MIRROR',
+    zoneId: 'chapel',
+    kind: 'chapel-mirror',
+    position: { x: 33.2, y: 4.8, z: -24.8 },
+    size: { x: 1.2, y: 2.0, z: 1.2 },
+    yawRad: -0.65,
+    color: 0xc2a25a,
+    safeSurface: false,
+    solid: true,
+  },
+  {
+    id: 'chapel-mirror-3',
+    assetId: 'PROP_CHAPEL_MIRROR',
+    zoneId: 'chapel',
+    kind: 'chapel-mirror',
+    position: { x: 28.0, y: 4.8, z: -33.2 },
+    size: { x: 1.2, y: 2.0, z: 1.2 },
+    yawRad: 0,
+    color: 0xc2a25a,
+    safeSurface: false,
+    solid: true,
+  },
+
+  // Zone 6: Lighthouse Hill (+12 m plateau + 16 m tower -> 28 m peak!)
+  {
+    id: 'lighthouse-tower',
+    assetId: 'BLD_LIGHTHOUSE',
+    zoneId: 'lighthouse',
+    kind: 'lighthouse',
+    position: { x: -6.2, y: 12.0, z: -47.2 },
+    size: { x: 5.0, y: 16.0, z: 5.0 },
+    yawRad: 0,
+    color: 0xded9cf,
+    safeSurface: false,
+    solid: true,
+  },
+  {
+    id: 'lighthouse-keeper-cottage',
+    assetId: 'BLD_KEEPER_COTTAGE',
+    zoneId: 'lighthouse',
+    kind: 'keeper-cottage',
+    position: { x: -1.4, y: 12.0, z: -46.2 },
+    size: { x: 4.2, y: 4.4, z: 4.8 },
+    yawRad: 0.15,
+    color: 0x9aa6ab,
+    safeSurface: false,
+    solid: true,
+  },
+];
+
+// Deterministic PRNG for reproducible scatter across runs and tests.
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a += 0x6d2b79f5;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function isNearStructure(x: number, z: number, margin: number): boolean {
+  for (const s of ISLAND_STRUCTURES) {
+    const r = Math.max(s.size.x, s.size.z) * 0.5 + margin;
+    if (Math.hypot(x - s.position.x, z - s.position.z) < r) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function buildInstancedClusters(): InstancedClusterDef[] {
+  const rng = mulberry32(20261226);
+
+  // Orchard apple tree rows (neat recognizable grid).
+  const appleInstances: InstanceTransform[] = [];
+  const appleCoords: [number, number][] = [
+    [-44, 10],
+    [-39, 10],
+    [-34, 10],
+    [-29, 10],
+    [-44, 15],
+    [-39, 15],
+    [-34, 15],
+    [-29, 15],
+    [-44, 4],
+    [-26, 1],
+    [-44, -12],
+    [-37, -13],
+    [-31, -13],
+  ];
+  for (const [x, z] of appleCoords) {
+    if (distanceToNearestPath(x, z) < 2.2) continue;
+    appleInstances.push({
+      position: { x, y: sampleIslandHeight(x, z), z },
+      rotationY: rng() * Math.PI * 2,
+      scale: 0.9 + rng() * 0.25,
+    });
+  }
+
+  // Marsh dead trees framing the eastern wetland perimeter.
+  const marshTreeInstances: InstanceTransform[] = [];
+  const marshCandidates: [number, number][] = [
+    [22, 16],
+    [29, 16],
+    [40, 14],
+    [45, 9],
+    [46, 1],
+    [45, -5],
+    [41, -10],
+    [24, -4],
+    [21, 2],
+    [27, -12],
+  ];
+  for (const [x, z] of marshCandidates) {
+    if (distanceToNearestPath(x, z) < 2.4) continue;
+    marshTreeInstances.push({
+      position: { x, y: Math.max(-0.4, sampleIslandHeight(x, z)), z },
+      rotationY: rng() * Math.PI * 2,
+      scale: 0.85 + rng() * 0.35,
+    });
+  }
+
+  // Marsh reeds/tufts around pond & marsh edges.
+  const reedInstances: InstanceTransform[] = [];
+  for (let i = 0; i < 42; i += 1) {
+    const a = rng() * Math.PI * 2;
+    const isPond = i < 14;
+    const cx = isPond ? 1.5 : 35;
+    const cz = isPond ? -4.5 : 3.5;
+    const rad = isPond ? 4.8 + rng() * 3.0 : 8.5 + rng() * 7.5;
+    const x = cx + Math.cos(a) * rad;
+    const z = cz + Math.sin(a) * rad;
+    const y = sampleIslandHeight(x, z);
+    if (y < -0.9 || y > 1.2) continue;
+    if (distanceToNearestPath(x, z) < 2.0) continue;
+    reedInstances.push({
+      position: { x, y, z },
+      rotationY: rng() * Math.PI * 2,
+      scale: 0.8 + rng() * 0.5,
+    });
+  }
+
+  // Natural perimeter pines (framing boundaries without invisible walls).
+  const pineInstances: InstanceTransform[] = [];
+  for (let i = 0; i < 75; i += 1) {
+    const a = (i / 75) * Math.PI * 2 + (rng() - 0.5) * 0.08;
+    const r = 39 + rng() * 14;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    const y = sampleIslandHeight(x, z);
+    if (y < 0.4) continue;
+    if (distanceToNearestPath(x, z) < 3.2) continue;
+    if (isNearStructure(x, z, 3.6)) continue;
+    // Keep marsh zone clear of pines so marsh keeps its spooky dead-tree identity.
+    if (Math.hypot(x - 35, z - 5) < 16) continue;
+    // Keep southern dock sightline open.
+    if (z > 32 && Math.abs(x) < 14) continue;
+
+    pineInstances.push({
+      position: { x, y, z },
+      rotationY: rng() * Math.PI * 2,
+      scale: 0.85 + rng() * 0.55,
+    });
+  }
+
+  // Scattered cliff & shoreline boulders (natural boundaries + landmark framing).
+  const rockInstances: InstanceTransform[] = [];
+  for (let i = 0; i < 64; i += 1) {
+    const a = (i / 64) * Math.PI * 2 + (rng() - 0.5) * 0.05;
+    const r = 46 + rng() * 12;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (Math.abs(x) < 8 && z > 42) continue; // Keep dock harbor open.
+    if (distanceToNearestPath(x, z) < 3.5) continue;
+    const y = sampleIslandHeight(x, z);
+    if (y < -1.8) continue;
+    rockInstances.push({
+      position: { x, y: y - 0.25, z },
+      rotationY: rng() * Math.PI * 2,
+      scale: 0.9 + rng() * 1.4,
+    });
+  }
+
+  // Wooden guard fences on Lighthouse plateau rim and Village/Orchard corners.
+  const fenceInstances: InstanceTransform[] = [];
+  const lhRadius = 9.2;
+  const lhSegments = 14;
+  for (let i = 0; i < lhSegments; i += 1) {
+    const a = (i / lhSegments) * Math.PI * 2;
+    const x = -5 + Math.cos(a) * lhRadius;
+    const z = -45 + Math.sin(a) * lhRadius;
+    // Leave south-west gap open for the winding stair trail entry.
+    if (distanceToNearestPath(x, z) < 2.2) continue;
+    fenceInstances.push({
+      position: { x, y: sampleIslandHeight(x, z), z },
+      rotationY: -a + Math.PI * 0.5,
+      scale: 1,
+    });
+  }
+
+  return [
+    {
+      id: 'inst-apple-trees',
+      assetId: 'NAT_TREE_APPLE',
+      kind: 'apple',
+      collides: true,
+      colliderRadius: 0.45,
+      colliderHeight: 4.5,
+      instances: appleInstances,
+    },
+    {
+      id: 'inst-marsh-trees',
+      assetId: 'NAT_TREE_MARSH',
+      kind: 'marsh-tree',
+      collides: true,
+      colliderRadius: 0.5,
+      colliderHeight: 5.5,
+      instances: marshTreeInstances,
+    },
+    {
+      id: 'inst-pines',
+      assetId: 'NAT_TREE_PINE',
+      kind: 'pine',
+      collides: true,
+      colliderRadius: 0.55,
+      colliderHeight: 6.5,
+      instances: pineInstances,
+    },
+    {
+      id: 'inst-rocks',
+      assetId: 'NAT_ROCK_SET',
+      kind: 'rock',
+      collides: true,
+      colliderRadius: 1.4,
+      colliderHeight: 2.2,
+      instances: rockInstances,
+    },
+    {
+      id: 'inst-reeds',
+      assetId: 'NAT_FOLIAGE_MARSH',
+      kind: 'reed',
+      collides: false,
+      instances: reedInstances,
+    },
+    {
+      id: 'inst-fences',
+      assetId: 'PROP_SET_VILLAGE',
+      kind: 'fence',
+      collides: true,
+      colliderRadius: 0.85,
+      colliderHeight: 1.1,
+      instances: fenceInstances,
+    },
+  ];
+}
+
+/**
+ * Computes approximate length of a polyline path in meters.
+ */
+export function computePathLength(waypoints: PathWaypoint[]): number {
+  let total = 0;
+  for (let i = 0; i < waypoints.length - 1; i += 1) {
+    const a = waypoints[i];
+    const b = waypoints[i + 1];
+    if (!a || !b) continue;
+    total += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+  }
+  return total;
+}
+
+/**
+ * Returns the maximum slope angle (degrees) across all segments of a path.
+ */
+export function computeMaxPathSlopeDeg(waypoints: PathWaypoint[]): number {
+  let maxDeg = 0;
+  for (let i = 0; i < waypoints.length - 1; i += 1) {
+    const a = waypoints[i];
+    const b = waypoints[i + 1];
+    if (!a || !b) continue;
+    const horiz = Math.hypot(b.x - a.x, b.z - a.z);
+    if (horiz <= 1e-6) continue;
+    const deg = (Math.atan2(Math.abs(b.y - a.y), horiz) * 180) / Math.PI;
+    if (deg > maxDeg) maxDeg = deg;
+  }
+  return maxDeg;
+}
