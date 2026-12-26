@@ -5,7 +5,7 @@ export type AssetCategory =
 
 export type AssetBatchId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-export type AssetStatus = 'kit' | 'wip' | 'review' | 'approved';
+export type AssetStatus = 'kit' | 'proxy' | 'glb-todo' | 'review' | 'approved';
 
 export interface AssetBounds {
   width: number;
@@ -63,7 +63,8 @@ export interface AssetDefinition {
   readonly maxDrawCalls: number;
   readonly notes: string;
   readonly supportsLitToggle?: boolean;
-  readonly create: () => AssetHandle;
+  /** Optional procedural proxy factory used while `<ID>.glb` is not yet placed in `public/assets/models/`. */
+  readonly create?: () => AssetHandle;
 }
 
 export interface AssetBatchMeta {

@@ -13,7 +13,11 @@
           <h1>The Last Lamplighter <span class="brand-sub">Asset Studio</span></h1>
         </div>
         <div class="header-actions">
-          <span id="studio-batch-badge" class="badge">Batch 0 · Kit &amp; Studio</span>
+          <span id="studio-batch-badge" class="badge">GLB Asset Studio</span>
+          <label class="upload-btn" for="glb-file-input" title="Preview any local .glb or .gltf">
+            + Load .glb
+          </label>
+          <input id="glb-file-input" type="file" accept=".glb,.gltf" hidden />
           <a class="link-btn" href="./index.html">Open Game →</a>
         </div>
       </header>
@@ -53,6 +57,18 @@
           <button type="button" id="btn-capture" class="capture-btn">4-View PNG</button>
         </div>
 
+        <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+          <div class="drop-box">Drop <strong>.glb / .gltf</strong> to inspect &amp; audit</div>
+        </div>
+
+        <div id="missing-glb-card" class="missing-glb-card hidden">
+          <div class="missing-title" id="missing-glb-title">Awaiting GLB Model</div>
+          <div class="missing-path" id="missing-glb-path">public/assets/models/ASSET.glb</div>
+          <div class="missing-hint">
+            Drag &amp; drop a <strong>.glb</strong> here or click <strong>+ Load .glb</strong>
+          </div>
+        </div>
+
         <div id="studio-error" class="studio-error hidden" role="alert"></div>
       </main>
 
@@ -61,6 +77,14 @@
         class="studio-inspector"
         aria-label="Asset metrics and info"
       ></aside>
+    </div>
+
+    <div id="ref-lightbox" class="ref-lightbox hidden" role="dialog" aria-modal="true">
+      <button id="ref-lightbox-close" type="button" class="lightbox-close" aria-label="Close">
+        ×
+      </button>
+      <img id="ref-lightbox-img" alt="Reference sheet preview" />
+      <div id="ref-lightbox-caption" class="lightbox-caption"></div>
     </div>
     <script type="module" src="/src/assets/viewer/main.ts"></script>
   </body>

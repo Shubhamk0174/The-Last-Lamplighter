@@ -1,8 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { createScaleReference } from '../kit/showcaseAssets';
+import {
+  loadGlbFromFile,
+  loadGlbFromUrl,
+  probeModelGlbUrl,
+  type GlbAssetHandle,
+} from '../kit/glbLoader';
 import { validateAssetBudgets } from '../kit/metrics';
+import { createScaleReference } from '../kit/showcaseAssets';
 import { ASSET_REGISTRY, getAssetDefinition } from '../registry';
 import { ASSET_BATCHES, type AssetDefinition, type AssetHandle, type AssetStats } from '../types';
 
@@ -43,8 +49,13 @@ export class AssetStudio {
   private readonly scaleRef: AssetHandle;
   private readonly envRT: THREE.WebGLRenderTarget;
 
+  private readonly detectedGlbUrls = new Map<string, string>();
   private currentDef: AssetDefinition | null = null;
   private currentHandle: AssetHandle | null = null;
+  private currentGlbMeta: GlbAssetHandle | null = null;
+  private currentSourceMode: 'glb' | 'proxy' | 'empty' = 'empty';
+  private selectRequestToken = 0;
+
   private wireframe = false;
   private turntable = false;
   private lit = true;
@@ -59,6 +70,14 @@ export class AssetStudio {
   private readonly vpNameEl: HTMLElement;
   private readonly vpIdEl: HTMLElement;
   private readonly batchBadgeEl: HTMLElement;
+  private readonly missingCardEl: HTMLElement;
+  private readonly missingTitleEl: HTMLElement;
+  private readonly missingPathEl: HTMLElement;
+  private readonly dropOverlayEl: HTMLElement;
+  private readonly lightboxEl: HTMLElement;
+  private readonly lightboxImgEl: HTMLImageElement;
+  private readonly lightboxCaptionEl: HTMLElement;
+  private readonly fileInputEl: HTMLInputElement;
   private readonly btnTurntable: HTMLButtonElement;
   private readonly btnScale: HTMLButtonElement;
   private readonly btnWireframe: HTMLButtonElement;
@@ -74,6 +93,14 @@ export class AssetStudio {
     this.vpNameEl = mustGetEl('viewport-asset-name');
     this.vpIdEl = mustGetEl('viewport-asset-id');
     this.batchBadgeEl = mustGetEl('studio-batch-badge');
+    this.missingCardEl = mustGetEl('missing-glb-card');
+    this.missingTitleEl = mustGetEl('missing-glb-title');
+    this.missingPathEl = mustGetEl('missing-glb-path');
+    this.dropOverlayEl = mustGetEl('drop-overlay');
+    this.lightboxEl = mustGetEl('ref-lightbox');
+    this.lightboxImgEl = mustGetEl('ref-lightbox-img') as HTMLImageElement;
+    this.lightboxCaptionEl = mustGetEl('ref-lightbox-caption');
+    this.fileInputEl = mustGetEl('glb-file-input') as HTMLInputElement;
     this.btnTurntable = mustGetEl('btn-turntable') as HTMLButtonElement;
     this.btnScale = mustGetEl('btn-scale') as HTMLButtonElement;
     this.btnWireframe = mustGetEl('btn-wireframe') as HTMLButtonElement;
@@ -89,14 +116,13 @@ export class AssetStudio {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.04;
 
-    // Lightweight procedural studio reflections so brass, iron, copper & glass read crisply.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
     this.envRT = pmrem.fromScene(roomEnv, 0.04);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.68;
+    this.scene.environmentIntensity = 0.52;
     roomEnv.dispose();
     pmrem.dispose();
 
@@ -106,36 +132,35 @@ export class AssetStudio {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 0.6;
-    this.controls.maxDistance = 42;
+    this.controls.minDistance = 0.45;
+    this.controls.maxDistance = 55;
     this.controls.maxPolarAngle = Math.PI * 0.495;
 
-    // 3-point studio lighting + crisp floor receiving shadows
-    this.hemiLight = new THREE.HemisphereLight(0xdce8f4, 0x3b424c, 1.0);
+    this.hemiLight = new THREE.HemisphereLight(0xdce8f4, 0x3b424c, 0.85);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff1d6, 2.1);
+    this.keyLight = new THREE.DirectionalLight(0xfff0d4, 2.0);
     this.keyLight.position.set(9, 14, 10);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(2048, 2048);
     this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 55;
-    this.keyLight.shadow.camera.left = -14;
-    this.keyLight.shadow.camera.right = 14;
-    this.keyLight.shadow.camera.top = 14;
-    this.keyLight.shadow.camera.bottom = -14;
+    this.keyLight.shadow.camera.far = 65;
+    this.keyLight.shadow.camera.left = -16;
+    this.keyLight.shadow.camera.right = 16;
+    this.keyLight.shadow.camera.top = 16;
+    this.keyLight.shadow.camera.bottom = -16;
     this.keyLight.shadow.bias = -0.0005;
     this.keyLight.shadow.normalBias = 0.03;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x88b4d8, 0.9);
+    this.rimLight = new THREE.DirectionalLight(0x8ab8de, 0.85);
     this.rimLight.position.set(-10, 7, -9);
     this.scene.add(this.rimLight);
 
-    const floorGeom = new THREE.PlaneGeometry(80, 80);
+    const floorGeom = new THREE.PlaneGeometry(90, 90);
     floorGeom.rotateX(-Math.PI * 0.5);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x26313e,
+      color: 0x2a3542,
       roughness: 0.94,
       metalness: 0.0,
     });
@@ -144,7 +169,7 @@ export class AssetStudio {
     this.floorMesh.position.y = -0.004;
     this.scene.add(this.floorMesh);
 
-    this.gridHelper = new THREE.GridHelper(32, 32, 0x5c7187, 0x344354);
+    this.gridHelper = new THREE.GridHelper(36, 36, 0x5c7187, 0x344354);
     this.gridHelper.position.y = 0.001;
     this.scene.add(this.gridHelper);
 
@@ -159,28 +184,128 @@ export class AssetStudio {
 
     const params = new URLSearchParams(window.location.search);
     const initialId = params.get('asset');
-    const first = (initialId ? getAssetDefinition(initialId) : undefined) ?? ASSET_REGISTRY[0];
+    const first =
+      (initialId ? getAssetDefinition(initialId) : undefined) ??
+      getAssetDefinition('CHAR_MIRA') ??
+      ASSET_REGISTRY[0];
     if (first) {
-      this.selectAsset(first.id);
+      void this.selectAssetAsync(first.id);
     }
 
+    void this.probeAllGlbs();
     this.exposeDebugApi();
     this.lastTimeMs = performance.now();
     this.loop(this.lastTimeMs);
   }
 
+  private async probeAllGlbs(): Promise<void> {
+    await Promise.all(
+      ASSET_REGISTRY.map(async (def) => {
+        if (def.category === 'kit') return;
+        const url = await probeModelGlbUrl(def.id);
+        if (url && !this.disposed) {
+          this.detectedGlbUrls.set(def.id, url);
+        }
+      }),
+    );
+    if (!this.disposed) {
+      this.renderSidebar();
+      if (this.currentDef && this.detectedGlbUrls.has(this.currentDef.id) && !this.currentGlbMeta) {
+        void this.selectAssetAsync(this.currentDef.id);
+      }
+    }
+  }
+
   selectAsset(id: string): void {
+    void this.selectAssetAsync(id);
+  }
+
+  private isStale(token: number): boolean {
+    return token !== this.selectRequestToken || this.disposed;
+  }
+
+  private async selectAssetAsync(id: string): Promise<void> {
     const def = getAssetDefinition(id);
     if (!def) return;
 
-    if (this.currentHandle) {
-      this.currentHandle.dispose();
-      this.currentHandle = null;
+    const token = ++this.selectRequestToken;
+    this.clearCurrentHandle();
+    this.currentDef = def;
+
+    const batchMeta = ASSET_BATCHES.find((b) => b.id === def.batch);
+    if (batchMeta) this.batchBadgeEl.textContent = batchMeta.title;
+
+    // 1) Try loading real `.glb` from `public/assets/models/<ID>.glb` first!
+    const cachedUrl = this.detectedGlbUrls.get(def.id) ?? (await probeModelGlbUrl(def.id));
+    if (this.isStale(token)) return;
+
+    if (cachedUrl) {
+      this.detectedGlbUrls.set(def.id, cachedUrl);
+      try {
+        const glbHandle = await loadGlbFromUrl(def.id, def.name, cachedUrl);
+        if (this.isStale(token)) {
+          glbHandle.dispose();
+          return;
+        }
+        this.mountHandle(glbHandle, glbHandle, 'glb');
+        return;
+      } catch (err) {
+        console.warn(`Failed loading GLB ${cachedUrl}:`, err);
+      }
     }
 
-    this.currentDef = def;
-    const handle = def.create();
+    // 2) Fallback to procedural proxy if defined.
+    if (def.create) {
+      const proxyHandle = def.create();
+      this.mountHandle(proxyHandle, null, 'proxy');
+      return;
+    }
+
+    // 3) Empty GLB slot — show drop target card + exact reference PNGs!
+    this.currentSourceMode = 'empty';
+    this.missingCardEl.classList.remove('hidden');
+    this.missingTitleEl.textContent = def.name;
+    this.missingPathEl.textContent = `public/assets/models/${def.id}.glb`;
+    this.vpNameEl.textContent = def.name;
+    this.vpIdEl.textContent = `${def.id}  ·  Batch ${def.batch}  ·  Awaiting GLB`;
+    this.btnLit.disabled = true;
+    this.btnLit.classList.remove('active');
+    this.updateScaleRefPlacement();
+    this.setCameraView(this.currentView);
+    this.renderSidebar();
+    this.renderMetrics();
+    this.updateUrlParam(def.id);
+  }
+
+  private async loadDroppedGlb(file: File): Promise<void> {
+    const token = ++this.selectRequestToken;
+    try {
+      const glbHandle = await loadGlbFromFile(file);
+      if (token !== this.selectRequestToken || this.disposed) {
+        glbHandle.dispose();
+        return;
+      }
+      this.clearCurrentHandle();
+      const matched = getAssetDefinition(glbHandle.id);
+      if (matched) {
+        this.currentDef = matched;
+      }
+      this.mountHandle(glbHandle, glbHandle, 'glb', file.name);
+    } catch (err) {
+      this.vpIdEl.textContent = `Failed to load ${file.name}: ${String(err)}`;
+    }
+  }
+
+  private mountHandle(
+    handle: AssetHandle,
+    glbMeta: GlbAssetHandle | null,
+    mode: 'glb' | 'proxy',
+    overrideLabel?: string,
+  ): void {
     this.currentHandle = handle;
+    this.currentGlbMeta = glbMeta;
+    this.currentSourceMode = mode;
+    this.missingCardEl.classList.add('hidden');
     this.scene.add(handle.group);
 
     if (handle.setLit) {
@@ -190,18 +315,30 @@ export class AssetStudio {
     this.updateScaleRefPlacement();
     this.setCameraView(this.currentView);
 
-    this.vpNameEl.textContent = def.name;
-    this.vpIdEl.textContent = `${def.id}  ·  Batch ${def.batch}  ·  ${handle.stats.bounds.width.toFixed(2)}×${handle.stats.bounds.height.toFixed(2)}×${handle.stats.bounds.depth.toFixed(2)} m`;
-    const batchMeta = ASSET_BATCHES.find((b) => b.id === def.batch);
-    if (batchMeta) this.batchBadgeEl.textContent = batchMeta.title;
+    const b = handle.stats.bounds;
+    const tag = mode === 'glb' ? `GLB (${overrideLabel ?? glbMeta?.sourceLabel ?? ''})` : 'PROXY';
+    this.vpNameEl.textContent = this.currentDef?.name ?? handle.name;
+    this.vpIdEl.textContent = `${handle.id}  ·  ${tag}  ·  ${b.width.toFixed(2)}×${b.height.toFixed(2)}×${b.depth.toFixed(2)} m`;
 
-    this.btnLit.disabled = !def.supportsLitToggle;
-    this.btnLit.classList.toggle('active', Boolean(def.supportsLitToggle && this.lit));
+    const canLit = Boolean(handle.setLit);
+    this.btnLit.disabled = !canLit;
+    this.btnLit.classList.toggle('active', canLit && this.lit);
     this.renderSidebar();
     this.renderMetrics();
+    if (this.currentDef) this.updateUrlParam(this.currentDef.id);
+  }
 
+  private clearCurrentHandle(): void {
+    if (this.currentHandle) {
+      this.currentHandle.dispose();
+      this.currentHandle = null;
+      this.currentGlbMeta = null;
+    }
+  }
+
+  private updateUrlParam(id: string): void {
     const url = new URL(window.location.href);
-    url.searchParams.set('asset', def.id);
+    url.searchParams.set('asset', id);
     window.history.replaceState({}, '', url);
   }
 
@@ -215,9 +352,9 @@ export class AssetStudio {
       maxY: 2,
       center: { x: 0, y: 1, z: 0 },
     };
-    const radius = Math.max(b.width, b.height, b.depth, 1.2) * 0.5;
-    const dist = THREE.MathUtils.clamp(radius * 3.75 + 1.35, 2.4, 38);
-    const target = new THREE.Vector3(b.center.x, Math.max(b.height * 0.45, 0.35), b.center.z);
+    const radius = Math.max(b.width, b.height, b.depth, 0.35) * 0.5;
+    const dist = THREE.MathUtils.clamp(radius * 3.15 + 0.65, 1.05, 44);
+    const target = new THREE.Vector3(b.center.x, Math.max(b.height * 0.45, 0.14), b.center.z);
 
     switch (preset) {
       case 'front':
@@ -311,10 +448,6 @@ export class AssetStudio {
     this.btnScale.classList.toggle('active', visible);
   }
 
-  /**
-   * Renders a labeled 2×2 turnaround contact sheet (Front / Side / Back / 3/4)
-   * straight from the live WebGL canvas so every batch can be verified pixel-for-pixel.
-   */
   renderFourViewDataUrl(): string {
     const prevView = this.currentView;
     const prevPos = this.camera.position.clone();
@@ -338,17 +471,14 @@ export class AssetStudio {
     ];
 
     for (const v of views) {
-      // Hide scale ref during orthographic side/front/back checks so it never occludes silhouettes.
-      const showScaleInTile =
+      this.scaleRef.group.visible =
         this.scaleVisible &&
         this.currentDef?.id !== 'KIT_SCALE_REFERENCE' &&
         v.preset === 'threeQuarter';
-      this.scaleRef.group.visible = showScaleInTile;
       this.setCameraView(v.preset);
       this.renderer.render(this.scene, this.camera);
       ctx.drawImage(this.canvas, v.col * tileW, v.row * tileH, tileW, tileH);
 
-      // Subtle corner label & divider border
       ctx.strokeStyle = 'rgba(255,255,255,0.16)';
       ctx.lineWidth = 2;
       ctx.strokeRect(v.col * tileW + 1, v.row * tileH + 1, tileW - 2, tileH - 2);
@@ -360,11 +490,11 @@ export class AssetStudio {
       ctx.fillText(v.label, v.col * tileW + 22, v.row * tileH + 30);
     }
 
-    // Bottom asset footer bar
-    if (this.currentDef && this.currentHandle) {
+    if (this.currentHandle) {
       const s = this.currentHandle.stats;
-      const footer = `${this.currentDef.id}  |  ${s.triangles.toLocaleString()} tris  |  ${s.drawCalls} calls  |  ${s.bounds.width.toFixed(2)}×${s.bounds.height.toFixed(2)}×${s.bounds.depth.toFixed(2)} m`;
-      ctx.fillStyle = 'rgba(10,15,22,0.8)';
+      const modeTag = this.currentSourceMode.toUpperCase();
+      const footer = `${this.currentHandle.id} [${modeTag}]  |  ${s.triangles.toLocaleString()} tris  |  ${s.drawCalls} calls  |  ${s.bounds.width.toFixed(2)}×${s.bounds.height.toFixed(2)}×${s.bounds.depth.toFixed(2)} m`;
+      ctx.fillStyle = 'rgba(10,15,22,0.82)';
       ctx.fillRect(0, sheet.height - 32, sheet.width, 32);
       ctx.fillStyle = '#e6edf3';
       ctx.font = '600 13px ui-monospace, monospace';
@@ -394,7 +524,8 @@ export class AssetStudio {
   private applyWireframe(enabled: boolean): void {
     this.currentHandle?.group.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const rawMat: unknown = obj.material;
+      const mats = Array.isArray(rawMat) ? rawMat : [rawMat];
       for (const m of mats) {
         if (m instanceof THREE.MeshStandardMaterial) {
           m.wireframe = enabled;
@@ -407,36 +538,36 @@ export class AssetStudio {
     this.sidebarEl.innerHTML = '';
     for (const batch of ASSET_BATCHES) {
       const items = ASSET_REGISTRY.filter((a) => a.batch === batch.id);
+      if (items.length === 0) continue;
+
       const section = document.createElement('div');
       section.className = 'batch-group';
 
+      const glbCount = items.filter((a) => this.detectedGlbUrls.has(a.id)).length;
       const header = document.createElement('div');
       header.className = 'batch-title';
-      header.innerHTML = `<span>${escapeHtml(batch.title)}</span><span class="batch-count">${items.length}</span>`;
+      header.innerHTML = `<span>${escapeHtml(batch.title)}</span><span class="batch-count">${glbCount > 0 ? `${glbCount}/` : ''}${items.length}</span>`;
       section.appendChild(header);
 
-      if (items.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'batch-empty';
-        empty.textContent = 'Planned — awaiting batch approval';
-        section.appendChild(empty);
-      } else {
-        for (const item of items) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'asset-item' + (this.currentDef?.id === item.id ? ' active' : '');
-          btn.innerHTML = `
-            <div class="asset-item-top">
-              <span class="asset-item-name">${escapeHtml(item.name)}</span>
-              <span class="status-pill status-${item.status}">${item.status}</span>
-            </div>
-            <span class="asset-item-id">${escapeHtml(item.id)}</span>
-          `;
-          btn.addEventListener('click', () => {
-            this.selectAsset(item.id);
-          });
-          section.appendChild(btn);
-        }
+      for (const item of items) {
+        const hasGlb = this.detectedGlbUrls.has(item.id);
+        const pillClass = hasGlb ? 'status-glb' : `status-${item.status}`;
+        const pillText = hasGlb ? 'GLB' : item.status === 'glb-todo' ? 'NEED GLB' : item.status;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'asset-item' + (this.currentDef?.id === item.id ? ' active' : '');
+        btn.innerHTML = `
+          <div class="asset-item-top">
+            <span class="asset-item-name">${escapeHtml(item.name)}</span>
+            <span class="status-pill ${pillClass}">${pillText}</span>
+          </div>
+          <span class="asset-item-id">${escapeHtml(item.id)}</span>
+        `;
+        btn.addEventListener('click', () => {
+          this.selectAsset(item.id);
+        });
+        section.appendChild(btn);
       }
       this.sidebarEl.appendChild(section);
     }
@@ -445,19 +576,60 @@ export class AssetStudio {
   private renderMetrics(): void {
     const def = this.currentDef;
     const handle = this.currentHandle;
-    if (!def || !handle) return;
+    const glb = this.currentGlbMeta;
+
+    const refsHtml =
+      def && def.referenceFiles.length > 0
+        ? `<div class="ref-thumbs">${def.referenceFiles
+            .map(
+              (f) =>
+                `<button type="button" class="ref-thumb-btn" data-ref="${escapeHtml(f)}">
+                  <img src="./__ref/${encodeURIComponent(f)}" alt="${escapeHtml(f)}" loading="lazy" />
+                  <div class="ref-thumb-cap">${escapeHtml(f)}</div>
+                </button>`,
+            )
+            .join('')}</div>`
+        : `<p class="notes-text">No reference image assigned.</p>`;
+
+    if (!handle) {
+      this.metricsEl.innerHTML = `
+        <div class="inspector-section">
+          <h2>Reference Sheet (Dev Preview)</h2>
+          ${refsHtml}
+        </div>
+        <div class="inspector-section">
+          <h2>Target GLB Spec</h2>
+          <div class="stat-grid">
+            <span class="stat-label">Filename</span>
+            <span class="stat-value">${escapeHtml(def ? `${def.id}.glb` : '—')}</span>
+            <span class="stat-label">Target Height</span>
+            <span class="stat-value">${def ? `${def.targetHeightMeters.toFixed(2)} m` : '—'}</span>
+            <span class="stat-label">Tri Budget</span>
+            <span class="stat-value">${def ? def.triBudget.toLocaleString() : '—'}</span>
+            <span class="stat-label">Max Draw Calls</span>
+            <span class="stat-value">${def ? def.maxDrawCalls : '—'}</span>
+          </div>
+        </div>
+        <div class="inspector-section">
+          <h2>Build Notes</h2>
+          <p class="notes-text">${escapeHtml(def?.notes ?? '')}</p>
+        </div>
+      `;
+      this.bindRefThumbClicks();
+      return;
+    }
 
     const s = handle.stats;
+    const triBudget = def?.triBudget ?? 10000;
+    const maxDrawCalls = def?.maxDrawCalls ?? 8;
     const issues = validateAssetBudgets(s, {
-      triBudget: def.triBudget,
-      maxDrawCalls: def.maxDrawCalls,
-      targetHeightMeters: def.targetHeightMeters,
+      triBudget,
+      maxDrawCalls,
+      ...(def ? { targetHeightMeters: def.targetHeightMeters } : {}),
     });
-    const triRatio = Math.min(100, Math.round((s.triangles / def.triBudget) * 100));
+    const triRatio = Math.min(100, Math.round((s.triangles / triBudget) * 100));
     const fillClass =
-      s.triangles > def.triBudget ? 'over' : s.triangles > def.triBudget * 0.8 ? 'warn' : '';
-
-    const refsHtml = def.referenceFiles.map((f) => `<li>${escapeHtml(f)}</li>`).join('');
+      s.triangles > triBudget ? 'over' : s.triangles > triBudget * 0.8 ? 'warn' : '';
 
     const issuesHtml =
       issues.length === 0
@@ -469,45 +641,65 @@ export class AssetStudio {
             )
             .join('');
 
+    const glbSectionHtml = glb
+      ? `
+      <div class="inspector-section">
+        <h2>GLB Details</h2>
+        <div class="stat-grid">
+          <span class="stat-label">Textures</span>
+          <span class="stat-value">${glb.textures.count} (max ${glb.textures.maxResolution || 0}px)</span>
+          <span class="stat-label">Est. VRAM</span>
+          <span class="stat-value">${(glb.textures.estimatedBytes / (1024 * 1024)).toFixed(2)} MB</span>
+          <span class="stat-label">Bones</span>
+          <span class="stat-value">${glb.boneCount}</span>
+          <span class="stat-label">Animations</span>
+          <span class="stat-value">${glb.animationNames.length}</span>
+        </div>
+        ${
+          glb.animationNames.length > 0
+            ? `<div style="margin-top:8px">
+                <select id="anim-select" class="anim-select">
+                  <option value="">(Paused / Bind Pose)</option>
+                  ${glb.animationNames.map((n, i) => `<option value="${escapeHtml(n)}" ${i === 0 ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}
+                </select>
+              </div>`
+            : ''
+        }
+      </div>`
+      : '';
+
     this.metricsEl.innerHTML = `
+      <div class="inspector-section">
+        <h2>Reference Sheet (Click to Zoom)</h2>
+        ${refsHtml}
+      </div>
+
       <div class="inspector-section">
         <h2>Optimization Metrics</h2>
         <div class="stat-grid">
           <span class="stat-label">Triangles</span>
-          <span class="stat-value ${s.triangles > def.triBudget ? 'stat-err' : 'stat-ok'}">${s.triangles.toLocaleString()} / ${def.triBudget.toLocaleString()}</span>
-          <span class="stat-label">Vertices</span>
-          <span class="stat-value">${s.vertices.toLocaleString()}</span>
+          <span class="stat-value ${s.triangles > triBudget ? 'stat-err' : 'stat-ok'}">${s.triangles.toLocaleString()} / ${triBudget.toLocaleString()}</span>
           <span class="stat-label">Draw Calls</span>
-          <span class="stat-value ${s.drawCalls > def.maxDrawCalls ? 'stat-warn' : 'stat-ok'}">${s.drawCalls} / ${def.maxDrawCalls}</span>
-          <span class="stat-label">Unique Materials</span>
+          <span class="stat-value ${s.drawCalls > maxDrawCalls ? 'stat-warn' : 'stat-ok'}">${s.drawCalls} / ${maxDrawCalls}</span>
+          <span class="stat-label">Materials</span>
           <span class="stat-value">${s.uniqueMaterials}</span>
-          <span class="stat-label">Unique Geometries</span>
-          <span class="stat-value">${s.uniqueGeometries}</span>
-          <span class="stat-label">Instanced Meshes</span>
-          <span class="stat-value">${s.instancedMeshes}</span>
           <span class="stat-label">NaN Check</span>
           <span class="stat-value ${s.hasNaN ? 'stat-err' : 'stat-ok'}">${s.hasNaN ? 'FAIL' : 'PASS'}</span>
         </div>
-        <div class="budget-bar" title="${triRatio}% of triangle budget">
-          <div class="budget-fill ${fillClass}" style="width: ${triRatio}%"></div>
-        </div>
+        <div class="budget-bar"><div class="budget-fill ${fillClass}" style="width: ${triRatio}%"></div></div>
       </div>
+
+      ${glbSectionHtml}
 
       <div class="inspector-section">
         <h2>Scale &amp; Grounding</h2>
         <div class="stat-grid">
-          <span class="stat-label">Width (X)</span>
-          <span class="stat-value">${s.bounds.width.toFixed(2)} m</span>
-          <span class="stat-label">Height (Y)</span>
-          <span class="stat-value">${s.bounds.height.toFixed(2)} m</span>
-          <span class="stat-label">Depth (Z)</span>
-          <span class="stat-value">${s.bounds.depth.toFixed(2)} m</span>
+          <span class="stat-label">W × H × D</span>
+          <span class="stat-value">${s.bounds.width.toFixed(2)}×${s.bounds.height.toFixed(2)}×${s.bounds.depth.toFixed(2)} m</span>
           <span class="stat-label">Target Height</span>
-          <span class="stat-value">${def.targetHeightMeters.toFixed(2)} m</span>
+          <span class="stat-value">${def ? `${def.targetHeightMeters.toFixed(2)} m` : '—'}</span>
           <span class="stat-label">Base minY</span>
           <span class="stat-value ${Math.abs(s.bounds.minY) > 0.08 ? 'stat-warn' : 'stat-ok'}">${s.bounds.minY.toFixed(3)} m</span>
-          <span class="stat-label">Collider Hints</span>
-          <span class="stat-value">${handle.colliders.length}</span>
         </div>
       </div>
 
@@ -517,24 +709,30 @@ export class AssetStudio {
       </div>
 
       <div class="inspector-section">
-        <h2>Reference Images</h2>
-        <ul class="ref-list">${refsHtml}</ul>
-      </div>
-
-      <div class="inspector-section">
-        <h2>Build Notes</h2>
-        <p class="notes-text">${escapeHtml(def.notes)}</p>
-      </div>
-
-      <div class="inspector-section">
-        <h2>Controls</h2>
-        <div class="hint-line">
-          Drag: Orbit · Scroll: Zoom · Right-drag: Pan<br/>
-          1–5: Views · R: Turntable · S: Scale Ref<br/>
-          W: Wireframe · L: Lit/Unlit
-        </div>
+        <h2>Notes</h2>
+        <p class="notes-text">${escapeHtml(def?.notes ?? 'Loaded via local drag-and-drop preview.')}</p>
       </div>
     `;
+
+    this.bindRefThumbClicks();
+    const animSelect = document.getElementById('anim-select');
+    if (animSelect instanceof HTMLSelectElement && glb) {
+      animSelect.addEventListener('change', () => {
+        glb.setAnimation(animSelect.value || null);
+      });
+    }
+  }
+
+  private bindRefThumbClicks(): void {
+    this.metricsEl.querySelectorAll<HTMLButtonElement>('[data-ref]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const filename = btn.dataset['ref'];
+        if (!filename) return;
+        this.lightboxImgEl.src = `./__ref/${encodeURIComponent(filename)}`;
+        this.lightboxCaptionEl.textContent = filename;
+        this.lightboxEl.classList.remove('hidden');
+      });
+    });
   }
 
   private bindControls(): void {
@@ -573,23 +771,70 @@ export class AssetStudio {
       this.setWireframe(!this.wireframe);
     };
     const toggleLit = (): void => {
-      if (this.currentDef?.supportsLitToggle) this.setLit(!this.lit);
+      if (this.currentHandle?.setLit) this.setLit(!this.lit);
     };
     const onCapture = (): void => {
       const url = this.renderFourViewDataUrl();
       if (!url) return;
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${this.currentDef?.id ?? 'asset'}_turnaround.png`;
+      a.download = `${this.currentHandle?.id ?? this.currentDef?.id ?? 'asset'}_turnaround.png`;
       a.click();
     };
+    const onFileChange = (): void => {
+      const file = this.fileInputEl.files?.[0];
+      if (file) {
+        void this.loadDroppedGlb(file);
+        this.fileInputEl.value = '';
+      }
+    };
 
+    const viewportEl = this.canvas.parentElement;
+    const onDragOver = (e: DragEvent): void => {
+      e.preventDefault();
+      this.dropOverlayEl.classList.remove('hidden');
+    };
+    const onDragLeave = (e: DragEvent): void => {
+      if (e.target === this.dropOverlayEl || e.target === this.canvas) {
+        this.dropOverlayEl.classList.add('hidden');
+      }
+    };
+    const onDrop = (e: DragEvent): void => {
+      e.preventDefault();
+      this.dropOverlayEl.classList.add('hidden');
+      const file = e.dataTransfer?.files[0];
+      if (file && /\.(glb|gltf)$/i.test(file.name)) {
+        void this.loadDroppedGlb(file);
+      }
+    };
+    if (viewportEl) {
+      viewportEl.addEventListener('dragover', onDragOver);
+      viewportEl.addEventListener('dragleave', onDragLeave);
+      viewportEl.addEventListener('drop', onDrop);
+      this.cleanupListeners.push(() => {
+        viewportEl.removeEventListener('dragover', onDragOver);
+        viewportEl.removeEventListener('dragleave', onDragLeave);
+        viewportEl.removeEventListener('drop', onDrop);
+      });
+    }
+
+    const closeLightbox = (): void => {
+      this.lightboxEl.classList.add('hidden');
+    };
+    const lbCloseBtn = document.getElementById('ref-lightbox-close');
+    lbCloseBtn?.addEventListener('click', closeLightbox);
+    this.lightboxEl.addEventListener('click', (e) => {
+      if (e.target === this.lightboxEl) closeLightbox();
+    });
+
+    this.fileInputEl.addEventListener('change', onFileChange);
     this.btnTurntable.addEventListener('click', toggleTurn);
     this.btnScale.addEventListener('click', toggleScale);
     this.btnWireframe.addEventListener('click', toggleWire);
     this.btnLit.addEventListener('click', toggleLit);
     this.btnCapture.addEventListener('click', onCapture);
     this.cleanupListeners.push(() => {
+      this.fileInputEl.removeEventListener('change', onFileChange);
       this.btnTurntable.removeEventListener('click', toggleTurn);
       this.btnScale.removeEventListener('click', toggleScale);
       this.btnWireframe.removeEventListener('click', toggleWire);
@@ -598,6 +843,10 @@ export class AssetStudio {
     });
 
     const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        closeLightbox();
+        return;
+      }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       switch (e.key.toLowerCase()) {
         case '1':
@@ -702,7 +951,7 @@ export class AssetStudio {
     for (const fn of this.cleanupListeners) fn();
     this.cleanupListeners.length = 0;
 
-    this.currentHandle?.dispose();
+    this.clearCurrentHandle();
     this.scaleRef.dispose();
     this.envRT.dispose();
     this.gridHelper.geometry.dispose();

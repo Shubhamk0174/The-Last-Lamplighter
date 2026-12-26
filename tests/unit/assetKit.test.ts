@@ -106,8 +106,9 @@ describe('Asset Kit & Optimization Metrics', () => {
     mat.dispose();
   });
 
-  it('validates every registered Batch 0 asset meets budget, grounding, and NaN safety', () => {
+  it('validates every registered procedural asset meets budget, grounding, and NaN safety', () => {
     for (const def of ASSET_REGISTRY) {
+      if (!def.create) continue;
       const handle = def.create();
       const issues = validateAssetBudgets(handle.stats, {
         triBudget: def.triBudget,

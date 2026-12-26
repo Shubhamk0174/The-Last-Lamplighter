@@ -223,6 +223,7 @@ export class AssetComposer {
   private readonly extraMaterials: THREE.Material[] = [];
   private readonly staticBuckets = new Map<MaterialBucket, THREE.BufferGeometry[]>();
   private readonly colliders: AssetColliderHint[] = [];
+  private readonly rigGroups: THREE.Group[] = [];
   private partSeed = 101;
 
   constructor(id: string, name: string, materials?: MaterialPaletteSet) {
@@ -243,6 +244,17 @@ export class AssetComposer {
 
   addCollider(hint: AssetColliderHint): this {
     this.colliders.push(hint);
+    return this;
+  }
+
+  /**
+   * Registers an articulated sub-group (e.g., `head`, `leftArm`, `lanternSwing`).
+   * On `finalize()`, direct static child meshes inside this group are merged
+   * by shared material bucket (1 draw call per material inside that joint!),
+   * preserving 100% articulation while cutting draw calls dramatically.
+   */
+  addRigGroup(group: THREE.Group): this {
+    this.rigGroups.push(group);
     return this;
   }
 
@@ -479,6 +491,42 @@ export class AssetComposer {
       this.root.add(mesh);
     }
     this.staticBuckets.clear();
+
+    // Merge direct child meshes inside each registered articulated rig group by material bucket.
+    const buckets: MaterialBucket[] = ['matte', 'painted', 'metal', 'glass', 'emissive'];
+    for (const group of this.rigGroups) {
+      for (const bucket of buckets) {
+        const mat = this.materials.get(bucket);
+        const meshes: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] = [];
+        for (const child of [...group.children]) {
+          if (!(child instanceof THREE.Mesh) || child instanceof THREE.InstancedMesh) continue;
+          const meshObj = child as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+          const rawMat: unknown = meshObj.material;
+          if (rawMat instanceof THREE.Material && rawMat.uuid === mat.uuid) {
+            meshes.push(meshObj);
+          }
+        }
+        if (meshes.length <= 1) continue;
+        const parts: THREE.BufferGeometry[] = [];
+        let castShadow = false;
+        for (const m of meshes) {
+          m.updateMatrix();
+          const cloned = m.geometry.clone();
+          cloned.applyMatrix4(m.matrix);
+          parts.push(cloned);
+          if (m.castShadow) castShadow = true;
+          group.remove(m);
+        }
+        const merged = mergeGeometries(parts, false);
+        for (const p of parts) p.dispose();
+        this.trackGeom(merged);
+        const batchMesh = new THREE.Mesh(merged, mat);
+        batchMesh.name = `${group.name}_${bucket}`;
+        batchMesh.castShadow = castShadow;
+        batchMesh.receiveShadow = true;
+        group.add(batchMesh);
+      }
+    }
 
     const stats = computeAssetStats(this.root);
 
