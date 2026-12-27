@@ -1025,11 +1025,13 @@ export class Game {
     // Ch 1: Great Lamp L1 (Village Square Bell Lamp).
     const l1 = ISLAND_LAMPS.find((l) => l.id === 'L1');
     if (l1) {
+      const l1Col = this.islandWorld?.getColliderHandle('L1');
       this.interaction.register({
         id: 'lamp-L1',
         label: 'Light Bell Lamp (L1)',
         position: l1.position,
         radius: 3.4,
+        ...(l1Col !== undefined ? { colliderHandle: l1Col } : {}),
         cameraFocusHeight: 2.1,
         isAvailable: () => !this.storyState.getFlag('lit_L1'),
         onInteract: () => {
@@ -1066,11 +1068,13 @@ export class Game {
     // Ch 2: Orchard Windmill Crank Frame (`PROP_WINDMILL_CRANK`).
     const wmCrank = ISLAND_STRUCTURES.find((s) => s.id === 'orchard-crank');
     if (wmCrank) {
+      const crankCol = this.islandWorld?.getColliderHandle('orchard-crank');
       this.interaction.register({
         id: 'orchard-crank',
         label: 'Turn Windmill Crank',
         position: wmCrank.position,
         radius: 3.4,
+        ...(crankCol !== undefined ? { colliderHandle: crankCol } : {}),
         cameraFocusHeight: 1.1,
         isAvailable: () => !this.storyState.getFlag('windmill_turned'),
         onInteract: () => {
@@ -1093,11 +1097,13 @@ export class Game {
     // Ch 2: Great Lamp L2 (Orchard Vine Lamp).
     const l2 = ISLAND_LAMPS.find((l) => l.id === 'L2');
     if (l2) {
+      const l2Col = this.islandWorld?.getColliderHandle('L2');
       this.interaction.register({
         id: 'lamp-L2',
         label: 'Light Orchard Lamp (L2)',
         position: l2.position,
         radius: 3.4,
+        ...(l2Col !== undefined ? { colliderHandle: l2Col } : {}),
         cameraFocusHeight: 2.1,
         isAvailable: () => !this.storyState.getFlag('lit_L2'),
         onInteract: () => {
@@ -1119,11 +1125,13 @@ export class Game {
     // Ch 3: Great Lamp L3 (Leaning Marsh Lamp).
     const l3 = ISLAND_LAMPS.find((l) => l.id === 'L3');
     if (l3) {
+      const l3Col = this.islandWorld?.getColliderHandle('L3');
       this.interaction.register({
         id: 'lamp-L3',
         label: 'Light Marsh Lamp (L3)',
         position: l3.position,
         radius: 3.6,
+        ...(l3Col !== undefined ? { colliderHandle: l3Col } : {}),
         cameraFocusHeight: 2.0,
         isAvailable: () => !this.storyState.getFlag('lit_L3'),
         onInteract: () => {
@@ -1158,11 +1166,13 @@ export class Game {
       const mStruct = ISLAND_STRUCTURES.find((s) => s.id === structId);
       if (!mStruct) return;
       const mirrorIndex = idx as 0 | 1 | 2;
+      const mCol = this.islandWorld?.getColliderHandle(structId);
       this.interaction.register({
         id: structId,
         label: `Rotate Mirror ${idx + 1}`,
         position: mStruct.position,
         radius: 3.4,
+        ...(mCol !== undefined ? { colliderHandle: mCol } : {}),
         cameraFocusHeight: 1.4,
         isAvailable: () => !this.storyState.getFlag('lit_L4'),
         onInteract: () => {
@@ -1174,11 +1184,13 @@ export class Game {
     // Ch 4: Great Lamp L4 (Chapel Gothic Lamp).
     const l4 = ISLAND_LAMPS.find((l) => l.id === 'L4');
     if (l4) {
+      const l4Col = this.islandWorld?.getColliderHandle('L4');
       this.interaction.register({
         id: 'lamp-L4',
         label: 'Light Chapel Lamp (L4)',
         position: l4.position,
         radius: 3.6,
+        ...(l4Col !== undefined ? { colliderHandle: l4Col } : {}),
         cameraFocusHeight: 2.2,
         isAvailable: () => !this.storyState.getFlag('lit_L4'),
         onInteract: () => {
@@ -1200,11 +1212,13 @@ export class Game {
     // Ch 5: Great Lamp L5 (Lighthouse Fresnel Lamp) — pre-wired for Stage D!
     const l5 = ISLAND_LAMPS.find((l) => l.id === 'L5');
     if (l5) {
+      const l5Col = this.islandWorld?.getColliderHandle('L5');
       this.interaction.register({
         id: 'lamp-L5',
         label: 'Light Lighthouse Lamp (L5)',
         position: l5.position,
         radius: 4.0,
+        ...(l5Col !== undefined ? { colliderHandle: l5Col } : {}),
         cameraFocusHeight: 2.4,
         isAvailable: () => !this.storyState.getFlag('lit_L5'),
         onInteract: () => {

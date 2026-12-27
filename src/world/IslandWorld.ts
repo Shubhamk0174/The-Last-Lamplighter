@@ -181,6 +181,7 @@ export class IslandWorld {
   private readonly barrierVisuals = new Map<ZoneId, GateVisual>();
   private readonly shortcutVisuals = new Map<ShortcutId, GateVisual>();
   private readonly unsafeColliderHandles = new Set<number>();
+  private readonly interactableColliderHandles = new Map<string, number>();
 
   private windmillSails: THREE.Object3D | null = null;
   private glbWindmillSails: THREE.Object3D | null = null;
@@ -300,6 +301,10 @@ export class IslandWorld {
 
   get unsafeColliders(): Set<number> {
     return this.unsafeColliderHandles;
+  }
+
+  getColliderHandle(id: string): number | undefined {
+    return this.interactableColliderHandles.get(id);
   }
 
   syncState(state: IslandState): void {
@@ -520,6 +525,7 @@ export class IslandWorld {
     this.barrierVisuals.clear();
     this.shortcutVisuals.clear();
     this.unsafeColliderHandles.clear();
+    this.interactableColliderHandles.clear();
   }
 
   private setupAtmosphereAndLights(scene: THREE.Scene, config: GameConfig): void {
@@ -997,7 +1003,8 @@ export class IslandWorld {
       });
     } else if (s.kind === 'windmill-crank') {
       // Offset box matching PROP_WINDMILL_CRANK.glb [-0.51..0.73, 0..1.39, -0.43..0.50]
-      this.addLocalBoxCollider(physics, s, 0.11, 0.70, 0.04, 0.64, 0.70, 0.48);
+      const col = this.addLocalBoxCollider(physics, s, 0.11, 0.70, 0.04, 0.64, 0.70, 0.48);
+      this.interactableColliderHandles.set(s.id, col.handle);
       return;
     } else if (s.kind === 'chapel-mirror') {
       collider = physics.createStaticCylinder(0.50, 0.95, {
@@ -1005,6 +1012,7 @@ export class IslandWorld {
         y: s.position.y + 0.95,
         z: s.position.z,
       });
+      this.interactableColliderHandles.set(s.id, collider.handle);
     } else if (s.kind === 'ferry') {
       // Matched to scaled (1.42) PROP_ROWBOAT.glb seated at WATER_LEVEL_Y - 0.14
       const col = physics.createStaticBox({
@@ -1681,6 +1689,7 @@ export class IslandWorld {
         z: def.position.z,
       });
       this.unsafeColliderHandles.add(col.handle);
+      this.interactableColliderHandles.set(def.id, col.handle);
       this.lampBulbMaterials.add(built.bulbMat);
       const pointLight = new THREE.PointLight(0xffb65a, 11, 14, 2);
       pointLight.position.set(def.position.x, def.position.y + def.height - 0.55, def.position.z);
