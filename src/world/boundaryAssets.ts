@@ -377,7 +377,7 @@ function addHedgerowSegment(
       const sx = 0.72 + rng() * 0.26;
       const sy = 0.72 + rng() * 0.28;
       const sz = 0.85 + rng() * 0.3;
-      const puff = new THREE.DodecahedronGeometry(1.0, 0).toNonIndexed();
+      const puff = new THREE.DodecahedronGeometry(1.0, 0);
       puff.scale(sx, sy, sz);
       puff.rotateY(rng() * Math.PI * 2);
       puff.rotateZ((rng() - 0.5) * 0.25);
@@ -391,7 +391,7 @@ function addHedgerowSegment(
 
     // Subtle cream/wildflower dots on sunward foliage
     if (rng() > 0.58) {
-      const bud = new THREE.DodecahedronGeometry(0.14, 0).toNonIndexed();
+      const bud = new THREE.DodecahedronGeometry(0.14, 0);
       bud.translate(x + (rng() - 0.5) * 0.55, gy + 1.35 + rng() * 0.22, z + (rng() - 0.5) * 0.55);
       pushColored(parts, bud, blossomColors[Math.floor(rng() * blossomColors.length)] ?? 0xefe0a4, tmpColor);
     }

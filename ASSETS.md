@@ -43,7 +43,7 @@ All four include clips `Idle`, `Walk`, `Run`, `Jump`, `Talk` (blending `Idle`/`T
 ## Phase 3 Simple Item Proxies
 
 - **Elian's Lamp Pole pickup (`src/world/proxies/lampPoleProxy.ts`):** Active — leaning beside the Village Square well until picked up in Chapter 1 (`has_lamp_pole`).
-- **Windmill Crank Handle pickup:** Planned for Stage C (hidden by the orchard shed crates for Chapter 2).
+- **Windmill Crank Handle pickup (`src/world/proxies/crankHandleProxy.ts`):** Active — wooden crate & iron L-handle tucked beside the Orchard Shed (`-24.5, y, 0.25`) until picked up in Chapter 2 (`has_crank_handle`).
 
 ## Runtime Libraries
 

@@ -184,6 +184,11 @@ export class IslandWorld {
 
   private windmillSails: THREE.Object3D | null = null;
   private glbWindmillSails: THREE.Object3D | null = null;
+  private windmillTurned = false;
+  private readonly windmillActions: THREE.AnimationAction[] = [];
+  private readonly chapelMirrorObjects: (THREE.Object3D | null)[] = [null, null, null];
+  private chapelMirrorAngles: [number, number, number] = [1, 2, 1];
+  private chapelMirrorBaseYaw: [number, number, number] = [0.65, -0.65, 0];
   private lighthouseBeam: THREE.Object3D | null = null;
   private shorelineFoam: THREE.Mesh | null = null;
   private oceanWater: THREE.Mesh | null = null;
@@ -282,6 +287,8 @@ export class IslandWorld {
     if (this.windmillSails) this.windmillSails.visible = false;
 
     this.glbsLoaded = true;
+    this.setWindmillTurned(this.windmillTurned);
+    this.setChapelMirrorAngles(this.chapelMirrorAngles);
     if (this.cachedState) {
       this.syncState(this.cachedState);
     }
@@ -352,6 +359,22 @@ export class IslandWorld {
     }
   }
 
+  setWindmillTurned(turned: boolean): void {
+    this.windmillTurned = turned;
+    for (const action of this.windmillActions) {
+      action.paused = !turned;
+    }
+  }
+
+  setChapelMirrorAngles(angles: [number, number, number]): void {
+    this.chapelMirrorAngles = [...angles] as [number, number, number];
+    for (let i = 0; i < 3; i += 1) {
+      const obj = this.chapelMirrorObjects[i];
+      if (!obj) continue;
+      obj.rotation.y = this.chapelMirrorBaseYaw[i]! + (this.chapelMirrorAngles[i] ?? 0) * (Math.PI * 0.5);
+    }
+  }
+
   update(dt: number, playerPos?: { x: number; y: number; z: number }): void {
     this.elapsedSec += dt;
     const t = this.elapsedSec;
@@ -366,7 +389,7 @@ export class IslandWorld {
     }
 
     // Fallback spin only when GLB assets aren't loaded yet
-    if (!this.glbsLoaded && this.windmillSails) {
+    if (!this.glbsLoaded && this.windmillSails && this.windmillTurned) {
       this.windmillSails.rotation.z = t * 0.45;
     }
 
@@ -472,6 +495,7 @@ export class IslandWorld {
       entry.mixer.stopAllAction();
     }
     this.managedMixers.length = 0;
+    this.windmillActions.length = 0;
     this.animatedTargetRoots.clear();
     this.windUniforms.length = 0;
     this.mothStoneMats.length = 0;
@@ -1966,6 +1990,11 @@ export class IslandWorld {
         });
         mount(wm, s.position.x, sampleIslandHeight(s.position.x, s.position.z) - 0.18, s.position.z);
         this.attachClip('BLD_WINDMILL', wm, 'Spin', { timeScale: 0.72 });
+        const lastMixer = this.managedMixers[this.managedMixers.length - 1];
+        if (lastMixer) {
+          lastMixer.action.paused = !this.windmillTurned;
+          this.windmillActions.push(lastMixer.action);
+        }
         break;
       }
       case 'windmill-crank': {
@@ -1973,6 +2002,11 @@ export class IslandWorld {
         if (!crank) return;
         mount(crank, s.position.x, sampleIslandHeight(s.position.x, s.position.z) - 0.04, s.position.z);
         this.attachClip('PROP_WINDMILL_CRANK', crank, 'CrankTurn', { timeScale: 0.65 });
+        const lastMixer = this.managedMixers[this.managedMixers.length - 1];
+        if (lastMixer) {
+          lastMixer.action.paused = !this.windmillTurned;
+          this.windmillActions.push(lastMixer.action);
+        }
         break;
       }
       case 'chapel-ruins': {
@@ -1986,11 +2020,12 @@ export class IslandWorld {
         const mirror = this.glbLib.instantiate('PROP_CHAPEL_MIRROR');
         if (!mirror) return;
         mount(mirror, s.position.x, sampleIslandHeight(s.position.x, s.position.z) - 0.04, s.position.z);
-        const phase = s.id.endsWith('2') ? 1.8 : s.id.endsWith('3') ? 3.5 : 0.0;
-        this.attachClip('PROP_CHAPEL_MIRROR', mirror, 'AimPreview', {
-          startOffsetSec: phase,
-          timeScale: 0.55,
-        });
+        const mirrorIdx = s.id.endsWith('2') ? 1 : s.id.endsWith('3') ? 2 : 0;
+        this.chapelMirrorBaseYaw[mirrorIdx] = s.yawRad;
+        this.chapelMirrorObjects[mirrorIdx] = mirror;
+        mirror.rotation.y = s.yawRad + (this.chapelMirrorAngles[mirrorIdx] ?? 0) * (Math.PI * 0.5);
+        // Keep mirror pivot subtree dynamic so static batching never merges it away.
+        this.animatedTargetRoots.add(mirror);
         break;
       }
       case 'lighthouse': {

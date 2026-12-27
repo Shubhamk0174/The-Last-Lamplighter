@@ -25,6 +25,12 @@
     "dlg_marsh_hint",
     "dlg_chapel_mirror_hint",
     "dlg_chapel_inscription",
+    "dlg_lamp_L2_need_windmill",
+    "dlg_lamp_L2_lit",
+    "dlg_lamp_L3_lit",
+    "dlg_lamp_L4_need_mirrors",
+    "dlg_lamp_L4_lit",
+    "dlg_lamp_L5_lit",
     "dlg_elian_lighthouse_intro",
     "ending_bring_home",
     "ending_let_rest"
@@ -323,6 +329,46 @@
       "speakerRole": "Moth Stone",
       "portraitColor": "#9b8bb8",
       "text": "Carved wings circle a single line: One stays in the drift so the harbor keeps its morning."
+    },
+    "dlg_lamp_L2_need_windmill": {
+      "speaker": "Narrator",
+      "speakerRole": "Orchard Vine Lamp",
+      "portraitColor": "#7f8c94",
+      "text": "Thick mist clings to the cold glass. Turn the windmill crank on the hill to sweep it clear."
+    },
+    "dlg_lamp_L2_lit": {
+      "speaker": "Narrator",
+      "speakerRole": "Orchard Vine Lamp",
+      "portraitColor": "#e3b35c",
+      "text": "Warm light catches the orchard leaves. Down by the water, the marsh barrier parts.",
+      "setFlags": { "lit_L2": true, "seen_mem_2": true }
+    },
+    "dlg_lamp_L3_lit": {
+      "speaker": "Narrator",
+      "speakerRole": "Leaning Marsh Lamp",
+      "portraitColor": "#e3b35c",
+      "text": "The amber flame steadies over the dark reeds. The chapel ridge and shortcut gate open above.",
+      "setFlags": { "lit_L3": true, "seen_mem_3": true }
+    },
+    "dlg_lamp_L4_need_mirrors": {
+      "speaker": "Narrator",
+      "speakerRole": "Chapel Gothic Lamp",
+      "portraitColor": "#7f8c94",
+      "text": "The wick won't catch in this cold air. Rotate the three brass mirrors to carry the doorway beam here."
+    },
+    "dlg_lamp_L4_lit": {
+      "speaker": "Narrator",
+      "speakerRole": "Chapel Gothic Lamp",
+      "portraitColor": "#e3b35c",
+      "text": "Sunlight pours through the arches and sparks the wick. The lighthouse climb opens north.",
+      "setFlags": { "lit_L4": true, "seen_mem_4": true }
+    },
+    "dlg_lamp_L5_lit": {
+      "speaker": "Narrator",
+      "speakerRole": "Lighthouse Fresnel Lamp",
+      "portraitColor": "#e3b35c",
+      "text": "The great lens turns once, slow and bright. Behind the cottage, a familiar shape steps into the light.",
+      "setFlags": { "lit_L5": true }
     },
 
     "dlg_elian_lighthouse_intro": {

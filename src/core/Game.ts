@@ -11,6 +11,16 @@ import { PhysicsDebugRenderer } from '../physics/PhysicsDebugRenderer';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { PlayerController, type PlayerTelemetry } from '../player/PlayerController';
 import { PlayerVisual } from '../player/PlayerVisual';
+import { ChapelBeamVisual } from '../puzzles/ChapelBeamVisual';
+import { MarshPuzzleVisual } from '../puzzles/MarshPuzzleVisual';
+import {
+  CHAPEL_INITIAL_ANGLES,
+  computeChapelBeams,
+  findMarshStoneUnderPlayer,
+  getNextSafeMarshStone,
+  HintTimer,
+  rotateMirror,
+} from '../puzzles/puzzleLogic';
 import { DialogueSystem, type DialogueUiElements } from '../story/DialogueSystem';
 import { MemoryOverlay, type MemoryId } from '../story/MemoryOverlay';
 import {
@@ -23,7 +33,9 @@ import { StoryState } from '../story/StoryState';
 import {
   DEEP_WATER_RESPAWN_Y,
   ISLAND_LAMPS,
+  ISLAND_STRUCTURES,
   ISLAND_ZONES,
+  sampleIslandHeight,
   type LampId,
   type ShortcutId,
   type ZoneId,
@@ -31,6 +43,7 @@ import {
 import { IslandState } from '../world/IslandState';
 import { IslandWorld } from '../world/IslandWorld';
 import { NpcManager, type NpcId } from '../world/NpcManager';
+import { createCrankHandleProxy, type CrankHandleProxyHandle } from '../world/proxies/crankHandleProxy';
 import { createLampPoleProxy, type LampPoleProxyHandle } from '../world/proxies/lampPoleProxy';
 import { TestCourse } from '../world/TestCourse';
 import { EventBus } from './EventBus';
@@ -139,6 +152,13 @@ export class Game {
   private islandWorld: IslandWorld | null = null;
   private npcManager: NpcManager | null = null;
   private lampPoleProxy: LampPoleProxyHandle | null = null;
+  private crankHandleProxy: CrankHandleProxyHandle | null = null;
+  private chapelBeams: ChapelBeamVisual | null = null;
+  private marshVisual: MarshPuzzleVisual | null = null;
+  private readonly orchardHintTimer = new HintTimer();
+  private readonly marshHintTimer = new HintTimer();
+  private readonly chapelHintTimer = new HintTimer();
+  private marshResetCooldownSec = 0;
   private testCourse: TestCourse | null = null;
   private worldMode: WorldMode = 'island';
 
@@ -227,6 +247,12 @@ export class Game {
         this.camera.setDialogueFocus(null);
         if (lastNodeId === 'dlg_lamp_L1_lit_2') {
           this.triggerMemory('mem_01_voice');
+        } else if (lastNodeId === 'dlg_lamp_L2_lit') {
+          this.triggerMemory('mem_02_trade');
+        } else if (lastNodeId === 'dlg_lamp_L3_lit') {
+          this.triggerMemory('mem_03_first_fog');
+        } else if (lastNodeId === 'dlg_lamp_L4_lit') {
+          this.triggerMemory('mem_04_promise');
         }
       },
     });
@@ -468,6 +494,12 @@ export class Game {
     this.npcManager = null;
     this.lampPoleProxy?.dispose();
     this.lampPoleProxy = null;
+    this.crankHandleProxy?.dispose();
+    this.crankHandleProxy = null;
+    this.chapelBeams?.dispose();
+    this.chapelBeams = null;
+    this.marshVisual?.dispose();
+    this.marshVisual = null;
     this.player.dispose();
     this.islandWorld?.dispose();
     this.islandWorld = null;
@@ -558,6 +590,9 @@ export class Game {
     this.interaction.clear();
     this.npcManager?.dispose();
     this.lampPoleProxy?.dispose();
+    this.crankHandleProxy?.dispose();
+    this.chapelBeams?.dispose();
+    this.marshVisual?.dispose();
     this.playerVisual.dispose();
     this.player.dispose();
     this.physicsDebug.dispose();
@@ -581,7 +616,16 @@ export class Game {
 
       // Elian's lamp pole pickup resting beside the Village Square well.
       this.lampPoleProxy = createLampPoleProxy(this.scene, 1.35, 1.6, 25.0);
-      this.registerChapter1Interactables();
+
+      // Missing windmill crank handle tucked beside the Orchard Shed crates (Chapter 2).
+      const crankGroundY = sampleIslandHeight(-24.5, 0.25);
+      this.crankHandleProxy = createCrankHandleProxy(this.scene, -24.5, crankGroundY, 0.25);
+
+      // Chapel 3-mirror light beam visual (Chapter 4) & Marsh stone moth-glyph pads (Chapter 3).
+      this.chapelBeams = new ChapelBeamVisual(this.scene);
+      this.marshVisual = new MarshPuzzleVisual(this.scene);
+
+      this.registerWorldInteractables();
 
       this.config.player.spawnPosition = { x: 0, y: 0.72, z: 54 };
     } else {
@@ -732,6 +776,7 @@ export class Game {
     this.storyState.reset();
     this.puzzleState = createDefaultPuzzleState();
     this.islandState.resetProgression();
+    this.resetCurrentPuzzles();
     this.player.teleportTo(this.config.player.spawnPosition, 0);
     this.camera.snapToTarget(this.config.player.spawnPosition);
     this.islandState.updatePlayerZone(
@@ -784,7 +829,7 @@ export class Game {
     this.dialogue.start(dialogueId);
   }
 
-  private registerChapter1Interactables(): void {
+  private registerWorldInteractables(): void {
     this.interaction.clear();
 
     const registerNpc = (id: NpcId, label: string, getDialogueId: () => string): void => {
@@ -809,7 +854,7 @@ export class Game {
     registerNpc('pip', 'Talk to Pip', () => selectPipDialogueId(this.storyState.mutableFlags));
     registerNpc('elian', 'Speak with Elian', () => 'dlg_elian_lighthouse_intro');
 
-    // Elian's lamp pole pickup resting against the Village Square well.
+    // Ch 1: Elian's lamp pole pickup resting against the Village Square well.
     this.interaction.register({
       id: 'pickup-lamp-pole',
       label: "Take Elian's Lamp Pole",
@@ -824,7 +869,7 @@ export class Game {
       },
     });
 
-    // Great Lamp L1 (Village Square Bell Lamp).
+    // Ch 1: Great Lamp L1 (Village Square Bell Lamp).
     const l1 = ISLAND_LAMPS.find((l) => l.id === 'L1');
     if (l1) {
       this.interaction.register({
@@ -848,6 +893,204 @@ export class Game {
         },
       });
     }
+
+    // Ch 2: Missing Windmill Crank Handle pickup beside the Orchard Shed.
+    const crankPos = this.crankHandleProxy?.position ?? { x: -24.5, y: 1.85, z: 0.25 };
+    this.interaction.register({
+      id: 'pickup-crank-handle',
+      label: 'Take Windmill Crank Handle',
+      position: crankPos,
+      radius: 3.2,
+      cameraFocusHeight: 0.7,
+      isAvailable: () => !this.storyState.getFlag('has_crank_handle'),
+      onInteract: () => {
+        this.orchardHintTimer.reset();
+        this.camera.setDialogueFocus({ x: crankPos.x, y: crankPos.y + 0.7, z: crankPos.z });
+        this.dialogue.start('dlg_crank_found');
+      },
+    });
+
+    // Ch 2: Orchard Windmill Crank Frame (`PROP_WINDMILL_CRANK`).
+    const wmCrank = ISLAND_STRUCTURES.find((s) => s.id === 'orchard-crank');
+    if (wmCrank) {
+      this.interaction.register({
+        id: 'orchard-crank',
+        label: 'Turn Windmill Crank',
+        position: wmCrank.position,
+        radius: 3.4,
+        cameraFocusHeight: 1.1,
+        isAvailable: () => !this.storyState.getFlag('windmill_turned'),
+        onInteract: () => {
+          this.camera.setDialogueFocus({
+            x: wmCrank.position.x,
+            y: wmCrank.position.y + 1.0,
+            z: wmCrank.position.z,
+          });
+          if (!this.storyState.getFlag('has_crank_handle')) {
+            this.dialogue.start('dlg_crank_missing');
+          } else {
+            this.orchardHintTimer.reset();
+            this.audio.play('puzzleSolved');
+            this.dialogue.start('dlg_windmill_turned');
+          }
+        },
+      });
+    }
+
+    // Ch 2: Great Lamp L2 (Orchard Vine Lamp).
+    const l2 = ISLAND_LAMPS.find((l) => l.id === 'L2');
+    if (l2) {
+      this.interaction.register({
+        id: 'lamp-L2',
+        label: 'Light Orchard Lamp (L2)',
+        position: l2.position,
+        radius: 3.4,
+        cameraFocusHeight: 2.1,
+        isAvailable: () => !this.storyState.getFlag('lit_L2'),
+        onInteract: () => {
+          this.camera.setDialogueFocus({
+            x: l2.position.x,
+            y: l2.position.y + 2.3,
+            z: l2.position.z,
+          });
+          if (!this.storyState.getFlag('windmill_turned')) {
+            this.dialogue.start('dlg_lamp_L2_need_windmill');
+          } else {
+            this.orchardHintTimer.reset();
+            this.dialogue.start('dlg_lamp_L2_lit');
+          }
+        },
+      });
+    }
+
+    // Ch 3: Great Lamp L3 (Leaning Marsh Lamp).
+    const l3 = ISLAND_LAMPS.find((l) => l.id === 'L3');
+    if (l3) {
+      this.interaction.register({
+        id: 'lamp-L3',
+        label: 'Light Marsh Lamp (L3)',
+        position: l3.position,
+        radius: 3.6,
+        cameraFocusHeight: 2.0,
+        isAvailable: () => !this.storyState.getFlag('lit_L3'),
+        onInteract: () => {
+          this.marshHintTimer.reset();
+          this.camera.setDialogueFocus({
+            x: l3.position.x,
+            y: l3.position.y + 2.1,
+            z: l3.position.z,
+          });
+          this.dialogue.start('dlg_lamp_L3_lit');
+        },
+      });
+    }
+
+    // Ch 4: Ancient Moth Stone inscription at the Chapel fork.
+    this.interaction.register({
+      id: 'chapel-moth-stone',
+      label: 'Read Moth Stone',
+      position: { x: 13.5, y: sampleIslandHeight(13.5, -31.8), z: -31.8 },
+      radius: 3.0,
+      cameraFocusHeight: 0.6,
+      onInteract: () => {
+        const y = sampleIslandHeight(13.5, -31.8);
+        this.camera.setDialogueFocus({ x: 13.5, y: y + 0.5, z: -31.8 });
+        this.dialogue.start('dlg_chapel_inscription');
+      },
+    });
+
+    // Ch 4: 3 Rotatable Chapel Mirrors (`PROP_CHAPEL_MIRROR`).
+    const mirrorIds = ['chapel-mirror-1', 'chapel-mirror-2', 'chapel-mirror-3'] as const;
+    mirrorIds.forEach((structId, idx) => {
+      const mStruct = ISLAND_STRUCTURES.find((s) => s.id === structId);
+      if (!mStruct) return;
+      const mirrorIndex = idx as 0 | 1 | 2;
+      this.interaction.register({
+        id: structId,
+        label: `Rotate Mirror ${idx + 1}`,
+        position: mStruct.position,
+        radius: 3.4,
+        cameraFocusHeight: 1.4,
+        isAvailable: () => !this.storyState.getFlag('lit_L4'),
+        onInteract: () => {
+          this.rotateChapelMirror(mirrorIndex);
+        },
+      });
+    });
+
+    // Ch 4: Great Lamp L4 (Chapel Gothic Lamp).
+    const l4 = ISLAND_LAMPS.find((l) => l.id === 'L4');
+    if (l4) {
+      this.interaction.register({
+        id: 'lamp-L4',
+        label: 'Light Chapel Lamp (L4)',
+        position: l4.position,
+        radius: 3.6,
+        cameraFocusHeight: 2.2,
+        isAvailable: () => !this.storyState.getFlag('lit_L4'),
+        onInteract: () => {
+          this.camera.setDialogueFocus({
+            x: l4.position.x,
+            y: l4.position.y + 2.3,
+            z: l4.position.z,
+          });
+          if (!this.storyState.getFlag('chapel_puzzle_solved')) {
+            this.dialogue.start('dlg_lamp_L4_need_mirrors');
+          } else {
+            this.chapelHintTimer.reset();
+            this.dialogue.start('dlg_lamp_L4_lit');
+          }
+        },
+      });
+    }
+
+    // Ch 5: Great Lamp L5 (Lighthouse Fresnel Lamp) — pre-wired for Stage D!
+    const l5 = ISLAND_LAMPS.find((l) => l.id === 'L5');
+    if (l5) {
+      this.interaction.register({
+        id: 'lamp-L5',
+        label: 'Light Lighthouse Lamp (L5)',
+        position: l5.position,
+        radius: 4.0,
+        cameraFocusHeight: 2.4,
+        isAvailable: () => !this.storyState.getFlag('lit_L5'),
+        onInteract: () => {
+          this.camera.setDialogueFocus({
+            x: l5.position.x,
+            y: l5.position.y + 2.5,
+            z: l5.position.z,
+          });
+          this.dialogue.start('dlg_lamp_L5_lit');
+        },
+      });
+    }
+  }
+
+  private rotateChapelMirror(index: 0 | 1 | 2): void {
+    this.chapelHintTimer.reset();
+    this.puzzleState.chapelMirrors = rotateMirror(this.puzzleState.chapelMirrors, index);
+    const beam = computeChapelBeams(this.puzzleState.chapelMirrors);
+    this.islandWorld?.setChapelMirrorAngles(this.puzzleState.chapelMirrors);
+    this.chapelBeams?.setStatus(beam);
+
+    if (beam.solved && !this.storyState.getFlag('chapel_puzzle_solved')) {
+      this.audio.play('puzzleSolved');
+      this.storyState.setFlags({ chapel_puzzle_solved: true });
+      this.showZoneBanner('Light Beam Connected', 'The Chapel Lamp (L4) is ready to light!');
+    } else {
+      this.audio.play('puzzleStep');
+    }
+    this.applyStoryFlagsToWorld();
+    this.autosave();
+  }
+
+  private resetCurrentPuzzles(): void {
+    this.puzzleState.chapelMirrors = [...CHAPEL_INITIAL_ANGLES] as [number, number, number];
+    this.puzzleState.marshCheckpointIndex = -1;
+    this.orchardHintTimer.reset();
+    this.marshHintTimer.reset();
+    this.chapelHintTimer.reset();
+    this.applyStoryFlagsToWorld();
   }
 
   private applyStoryFlagsToWorld(): void {
@@ -859,6 +1102,21 @@ export class Game {
     // Lamp pole pickup visibility vs Mira carrying the staff.
     this.lampPoleProxy?.setVisible(!view.staffVisible);
     this.playerVisual.setStaffVisible(view.staffVisible);
+
+    // Ch 2: Crank handle pickup & windmill sails.
+    this.crankHandleProxy?.setVisible(!this.storyState.getFlag('has_crank_handle'));
+    this.islandWorld?.setWindmillTurned(this.storyState.getFlag('windmill_turned'));
+
+    // Ch 3: Marsh stepping-stone rings & next safe stone highlight.
+    const nextStone = getNextSafeMarshStone(this.puzzleState.marshCheckpointIndex);
+    this.marshVisual?.setVisible(!this.storyState.getFlag('lit_L3'));
+    this.marshVisual?.setNextSafeStone(nextStone?.index ?? 0);
+
+    // Ch 4: Chapel mirrors & live beam status.
+    const beam = computeChapelBeams(this.puzzleState.chapelMirrors);
+    this.islandWorld?.setChapelMirrorAngles(this.puzzleState.chapelMirrors);
+    this.chapelBeams?.setStatus(beam);
+    this.chapelBeams?.setRingsVisible(!this.storyState.getFlag('lit_L4'));
 
     // Barriers, shortcuts & Great Lamps derived from StoryState.
     for (const z of ISLAND_ZONES) {
@@ -939,7 +1197,75 @@ export class Game {
     this.islandWorld?.update(clampedDt, playerTelemetry.position);
     this.npcManager?.update(clampedDt, playerTelemetry.position);
     this.lampPoleProxy?.update(clampedDt);
+    this.crankHandleProxy?.update(clampedDt);
+    this.chapelBeams?.update(clampedDt);
+    this.marshVisual?.update(clampedDt);
     this.dialogue.update(clampedDt);
+
+    // Ch 3: Marsh stepping-stone check (wrong stone fades Mira back to last safe checkpoint!)
+    if (this.marshResetCooldownSec > 0) {
+      this.marshResetCooldownSec -= clampedDt;
+    }
+    if (
+      this.worldMode === 'island' &&
+      this.playing &&
+      !this.dialogue.isOpen &&
+      !this.memory.isOpen &&
+      !this.storyState.getFlag('lit_L3') &&
+      this.marshResetCooldownSec <= 0
+    ) {
+      const stone = findMarshStoneUnderPlayer(
+        playerTelemetry.position.x,
+        playerTelemetry.position.y,
+        playerTelemetry.position.z,
+      );
+      if (stone && playerTelemetry.grounded) {
+        if (stone.safe) {
+          if (stone.index > this.puzzleState.marshCheckpointIndex) {
+            this.puzzleState.marshCheckpointIndex = stone.index;
+            const nextSafe = getNextSafeMarshStone(stone.index);
+            this.marshVisual?.setNextSafeStone(nextSafe?.index ?? stone.index);
+            this.marshHintTimer.reset();
+            this.autosave();
+          }
+        } else {
+          this.audio.play('wrongStep');
+          this.marshResetCooldownSec = 1.0;
+          this.triggerRespawnFade();
+          this.player.teleportTo(stone.checkpoint);
+          this.camera.snapToTarget(stone.checkpoint);
+          this.showZoneBanner('Slippery Moss', 'Returned to the safe marsh post.');
+        }
+      }
+    }
+
+    // 60 s no-progress gentle hints (never block movement!)
+    const activeZoneId = this.islandState.activeZone?.id ?? null;
+    const hintActive = this.playing && !this.dialogue.isOpen && !this.memory.isOpen && !this.camera.isFreeCam;
+    if (
+      this.orchardHintTimer.tick(
+        clampedDt,
+        hintActive && activeZoneId === 'orchard' && !this.storyState.getFlag('has_crank_handle'),
+      )
+    ) {
+      this.showZoneBanner('Gentle Hint', 'Something metallic glints beside the orchard shed crates.');
+    }
+    if (
+      this.marshHintTimer.tick(
+        clampedDt,
+        hintActive && activeZoneId === 'marsh' && !this.storyState.getFlag('lit_L3'),
+      )
+    ) {
+      this.showZoneBanner('Gentle Hint', 'Only the amber-ringed moth stones hold weight.');
+    }
+    if (
+      this.chapelHintTimer.tick(
+        clampedDt,
+        hintActive && activeZoneId === 'chapel' && !this.storyState.getFlag('chapel_puzzle_solved'),
+      )
+    ) {
+      this.showZoneBanner('Gentle Hint', 'Rotate the three brass mirrors to carry the beam to L4.');
+    }
 
     // Subtle placeholder footstep clicks paced by Mira's movement speed.
     if (
