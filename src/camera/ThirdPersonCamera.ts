@@ -24,6 +24,10 @@ export class ThirdPersonCamera {
   private readonly smoothedPivot = new THREE.Vector3();
   private pivotInitialized = false;
   private dialogueFocusTarget: { x: number; y: number; z: number } | null = null;
+  private cinematicPose: {
+    pos: THREE.Vector3;
+    lookAt: THREE.Vector3;
+  } | null = null;
   private readonly dialogueLookAt = new THREE.Vector3();
   private readonly dialogueCamGoal = new THREE.Vector3();
 
@@ -148,11 +152,37 @@ export class ThirdPersonCamera {
     this.applyTransform();
   }
 
+  setCinematicPose(
+    pos: { x: number; y: number; z: number } | null,
+    lookAt?: { x: number; y: number; z: number },
+  ): void {
+    if (!pos || !lookAt) {
+      this.cinematicPose = null;
+      return;
+    }
+    if (!this.cinematicPose) {
+      this.cinematicPose = {
+        pos: new THREE.Vector3(pos.x, pos.y, pos.z),
+        lookAt: new THREE.Vector3(lookAt.x, lookAt.y, lookAt.z),
+      };
+    } else {
+      this.cinematicPose.pos.set(pos.x, pos.y, pos.z);
+      this.cinematicPose.lookAt.set(lookAt.x, lookAt.y, lookAt.z);
+    }
+  }
+
   update(
     frameDt: number,
     targetFeetPos: { x: number; y: number; z: number },
     input: Pick<InputSnapshot, 'lookDeltaX' | 'lookDeltaY' | 'zoomDelta'>,
   ): void {
+    if (this.cinematicPose) {
+      const k = Math.min(1, frameDt * 3.4);
+      this.camera.position.lerp(this.cinematicPose.pos, k);
+      this.smoothedPivot.lerp(this.cinematicPose.lookAt, k);
+      this.camera.lookAt(this.smoothedPivot);
+      return;
+    }
     const c = this.config.camera;
 
     // Gentle side-angle framing between Mira and speaker while talking.

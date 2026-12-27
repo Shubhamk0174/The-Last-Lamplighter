@@ -1,237 +1,307 @@
-# Hollowmere Script — *The Last Lamplighter*
+# Sagar Deep Script — _The Last Lamplighter_ (`en-IN`)
 
-> **Writing rules:** Warm, simple, plainspoken. **At most 2 short sentences per box.** Show, do not explain. **Do not reveal the truth before Chapter 4.**
+> **Writing rules:** Warm, quiet, heartfelt plainspoken **Indian English (`en-IN`)**. Use natural spellings (`harbour`, `colour`, `honour`, `centre`, `traveller`, `fulfil`, `towards`, `grey`, `recognise`, `realise`) and gentle coastal Indian warmth (`kaka`, `didi`, `dada`, `beta`, `deepam`, `diya`, `jyoti`). **At most 2 short sentences per box.** Do not reveal the full truth about Hari Dada's vow before Chapter 4.
 >
-> **Wick** (the amber guide moth) **never speaks.** Every choice and flag matches the Phase 3 Story State graph (`src/story/storyFlags.ts`).
+> **Jugnu** (the amber guide moth) **never speaks.** Every dialogue node listed below is wired cleanly into gameplay — **zero dead/unused nodes**.
+>
+> **Unified Ending:** There is **one single ending**, played sequentially — **first Hari Dada is freed from the curse and ascends peacefully to heaven, and only then does the sun slowly rise over Sagar Deep.**
 
 ---
 
-## Chapter 1 · Dock & Village Square
+## Chapter 1 · The Darkened Harbour _(Dock → Village Square)_
 
-### `dlg_bram_dock_intro` (Bram · Dock, first visit · sets `met_bram`)
+### `dlg_govind_dock_intro` (Govind Kaka · Dock, first visit · sets `met_govind`, `gate_B2_open`)
 
-- **Box 1 — Bram:** "The morning ferry won't run past the buoy. Tide's fine, it's the white stuff sitting low on the square."
-- **Box 2 — Bram:** "It took the bell tower's name right out of my head yesterday. Walk up the lane when you're ready, Mira."
-- **Choice A:** "Have you seen Grandfather?" → `dlg_bram_dock_elian`
-- **Choice B:** "I'll check the square." → *end*
+- **Box 1 — Govind Kaka:** "Namaste, Meera. My boat cannot cross the outer buoy — this mist has swallowed the sea for days."
+- **Box 2 — Govind Kaka:** "The lighthouse has been dark since four nights. Walk up to the square, beta — Kavita Didi is waiting for you."
+- **Choice A:** "What happened to the lighthouse keeper?" → `dlg_govind_dock_hari`
+- **Choice B:** "I'll head straight up." → _end_
 
-### `dlg_bram_dock_elian` (Bram · Dock)
+### `dlg_govind_dock_hari` (Govind Kaka · Dock)
 
-- **Box 1 — Bram:** "Elian left his coat on the bollard three winters back. Still smells like lamp oil and salt."
-- **Box 2 — Bram:** "Nila's been keeping the square gate clear for you. Go see her."
+- **Box 1 — Govind Kaka:** "Old Hari Dada kept that tower burning for years, even after his body left this world. His soul drew strength from the five great lamps."
+- **Box 2 — Govind Kaka:** "Now every lamp has gone cold, and the harbour sits in endless night. Go see Kavita Didi beyond the gate."
 
-### `dlg_bram_dock_reminder` (Bram · Dock · after `met_bram`, before `lit_L1`)
+### `dlg_govind_dock_reminder` (Govind Kaka · Dock · after `met_govind`, before `lit_L1`)
 
-- **Box 1 — Bram:** "Look for the warm moth ahead of you. It always knew Elian's rounds."
-- **Box 2 — Bram:** "Up the pier road to the square, Mira."
+- **Box 1 — Govind Kaka:** "Follow little Jugnu ahead of you. That amber moth always flew Hari Dada's rounds."
+- **Box 2 — Govind Kaka:** "Take the stone lane up to the square, Meera."
 
-### `dlg_bram_dock_after_L1` (Bram · Dock · after `lit_L1`)
+### `dlg_harbour_notice` (Optional Interact · Dead Buoy Lantern on Pier)
 
-- **Box 1 — Bram:** "That amber glow reached all the way to the hull. I just remembered the name of my own boat."
-- **Box 2 — Bram:** "She's the *Little Wren*. Good work, kid."
+- **Box 1 — (Narration):** "Salt crust clings to the cold brass glass. The wick inside won't catch — a grey chill eats any ordinary spark."
 
-### `dlg_bram_dock_after_L3` (Bram · Dock · after `lit_L3`)
+### `dlg_govind_dock_after_L1` (Govind Kaka · Dock · after `lit_L1`, before `lit_L3`)
 
-- **Box 1 — Bram:** "Fog's thinner over the harbor stones tonight. I heard a church bell nobody rang in years."
+- **Box 1 — Govind Kaka:** "That warm amber reached right down to my oars, beta. For the first time in days, I can see the water's colour."
+- **Box 2 — Govind Kaka:** "Keep going up the hill. A merchant vessel is still drifting out past the reef."
 
-### `dlg_bram_dock_after_L5` (Bram · Dock · after `lit_L5`)
+### `dlg_govind_dock_after_L3` (Govind Kaka · Dock · after `lit_L3`, before `sunrise_complete`)
 
-- **Box 1 — Bram:** "Every lamp on the ridge is burning clean. Come winter or tide, Hollowmere remembers its way home."
+- **Box 1 — Govind Kaka:** "Look up at the cliff — golden threads are streaming straight towards the tower now. The night is finally thinning."
 
----
+### `dlg_govind_dock_after_sunrise` (Govind Kaka · Dock · after `sunrise_complete`)
 
-### `dlg_nila_square_intro` (Nila · Village Square, first visit · sets `met_nila`, `gate_B2_open`)
-
-- **Box 1 — Nila:** "Mira. Thank goodness you came up before the chill thickened."
-- **Box 2 — Nila:** "Bread still rises in my oven, though I can't recall who taught me the starter."
-- **Box 3 — Nila:** "Whatever the fog sits on, it gently steals. Your grandfather's old pole is resting by the well."
-- **Choice A:** "I'll light the square lamp." → `dlg_nila_take_pole_hint`
-- **Choice B:** "Does it hurt, forgetting?" → `dlg_nila_forget_feel`
-
-### `dlg_nila_take_pole_hint` (Nila · Village Square)
-
-- **Box 1 — Nila:** "Fetch the pole by the well, then bring it to the bell lamp. One spark might wake the square."
-
-### `dlg_nila_forget_feel` (Nila · Village Square)
-
-- **Box 1 — Nila:** "No. It's worse—it feels like an empty shelf where you know a cup should be."
-- **Box 2 — Nila:** "Fetch the lamp pole by the well. Let's put one cup back."
-
-### `dlg_nila_reminder_pole` (Nila · Village Square · after `met_nila`, before `has_lamp_pole`)
-
-- **Box 1 — Nila:** "Elian's lamp pole is leaning against the stone well behind me. Go take it."
-
-### `dlg_nila_reminder_L1` (Nila · Village Square · after `has_lamp_pole`, before `lit_L1`)
-
-- **Box 1 — Nila:** "It suits your hands. Touch the flame to the big bell lamp across the square."
-
-### `dlg_nila_after_L1` (Nila · Village Square · after `lit_L1`, before `lit_L2`)
-
-- **Box 1 — Nila:** "Lemon peel and cardamom! That's what goes in my grandmother's dough."
-- **Box 2 — Nila:** "The orchard gate just cleared to the west. The windmill's been silent too long."
-
-### `dlg_nila_after_L2` (Nila · Village Square · after `lit_L2`, before `lit_L3`)
-
-- **Box 1 — Nila:** "I smelled apples all the way from the oven steps. The marsh fog is next."
-
-### `dlg_nila_after_L4` (Nila · Village Square · after `lit_L4`)
-
-- **Box 1 — Nila:** "The cliff path glows faintly from here. Careful on the climb up to the lantern room."
-
-### `dlg_pole_pickup` (Interact · Village Well · requires `met_nila`, sets `has_lamp_pole`)
-
-- **Box 1 — (Narration):** "The ash handle is worn smooth where two hands used to rest. The small brass cage still holds a steady ember."
-
-### `mem_01_voice` (Memory 1 · after `lit_L1` · sets `seen_mem_1`)
-
-- *Visual cue:* Warm amber wash. Two small silhouettes beside a lantern post.
-- **Line 1 — Elian (Memory):** "Keep the wick trimmed low in a harbor wind, Mira."
-- **Line 2 — Elian (Memory):** "Too bright blinds your feet. Too dim lets the dark lean close."
-- **Line 3 — (Fade text):** *You remember the weight of his coat on your shoulders.*
+- **Box 1 — Govind Kaka:** "Look at that morning sun, Meera! The ship has cleared the buoy and is gliding right into harbour."
+- **Box 2 — Govind Kaka:** "Hari Dada can rest in peace now. Sagar Deep owes you its morning."
 
 ---
 
-## Chapter 2 · Orchard & Windmill
+### `dlg_kavita_square_intro` (Kavita Didi · Village Square, first visit · sets `met_kavita`, `gate_B2_open`)
 
-### `dlg_crank_missing` (Interact · Windmill Crank Frame · before `has_crank_handle`)
+- **Box 1 — Kavita Didi:** "Meera! Thank goodness you arrived before the chill grew heavier."
+- **Box 2 — Kavita Didi:** "The five lamps feed the soul inside our lighthouse. When the Shadow Tide snuffed them out, darkness locked our whole village inside."
+- **Box 3 — Kavita Didi:** "Take Hari Dada's lamp pole beside the well, and gather a live hearth ember from my brick oven to wake Aangan Lamp."
+- **Choice A:** "I'll light Aangan Lamp right away." → `dlg_kavita_task_hint`
+- **Choice B:** "Is Hari Dada still up there?" → `dlg_kavita_hari_worry`
 
-- **Box 1 — (Narration):** "Iron teeth lock tight around an empty square shaft. A single handle is missing."
+### `dlg_kavita_task_hint` (Kavita Didi · Village Square)
 
-### `dlg_crank_found` (Interact · Orchard Shed Crates · sets `has_crank_handle`)
+- **Box 1 — Kavita Didi:** "First fetch the pole by the well, then take a warm ember from the oven beside my bakery. One steady flame can wake the square."
 
-- **Box 1 — (Narration):** "Beneath a sack of dry apples, an oiled wooden crank handle lies wrapped in twine."
+### `dlg_kavita_hari_worry` (Kavita Didi · Village Square)
+
+- **Box 1 — Kavita Didi:** "I pray so, beta. Without the lamps' energy, a trapped spirit grows weaker every night."
+- **Box 2 — Kavita Didi:** "Bring the lamp pole and an oven ember to Aangan Lamp. Let's send him some warmth."
+
+### `dlg_kavita_reminder_pole` (Kavita Didi · Village Square · after `met_kavita`, before `has_lamp_pole`)
+
+- **Box 1 — Kavita Didi:** "Hari Dada's brass-caged pole is leaning against the stone well. Go pick it up, Meera."
+
+### `dlg_kavita_reminder_ember` (Kavita Didi · Village Square · after `has_lamp_pole`, before `has_hearth_ember`)
+
+- **Box 1 — Kavita Didi:** "A small ember is still glowing inside the brick oven beside my bakery. Carry it in the brass flask."
+
+### `dlg_kavita_reminder_L1` (Kavita Didi · Village Square · after `has_lamp_pole` & `has_hearth_ember`, before `lit_L1`)
+
+- **Box 1 — Kavita Didi:** "You have both flame and pole. Touch the spark to Aangan Lamp across the square."
+
+### `dlg_kavita_after_L1` (Kavita Didi · Village Square · after `lit_L1`, before `lit_L2`)
+
+- **Box 1 — Kavita Didi:** "The shutters are glowing again! I almost forgot how warm this courtyard looks by lamp-light."
+- **Box 2 — Kavita Didi:** "The orchard gate just cleared to the west. Karan went looking near the silent windmill — check on him, beta."
+
+### `dlg_kavita_after_L2` (Kavita Didi · Village Square · after `lit_L2`, before `lit_L4`)
+
+- **Box 1 — Kavita Didi:** "A gentle breeze carries the smell of ripe apples all the way here. Now only the marsh and chapel lamps remain dark."
+
+### `dlg_kavita_after_L4` (Kavita Didi · Village Square · after `lit_L4`, before `sunrise_complete`)
+
+- **Box 1 — Kavita Didi:** "The eastern sky is blushing pale violet. Climb carefully up to the lighthouse, Meera — Usha Lamp is waiting."
+
+### `dlg_kavita_after_sunrise` (Kavita Didi · Village Square · after `sunrise_complete`)
+
+- **Box 1 — Kavita Didi:** "Sunlight on the bakery roof again! I'm baking warm cardamom buns for the whole harbour."
+- **Box 2 — Kavita Didi:** "Somewhere above that golden sky, Hari Dada is smiling down at you."
+
+---
+
+### `dlg_pole_pickup` (Interact · Village Well · requires `met_kavita`, sets `has_lamp_pole`)
+
+- **Box 1 — (Narration):** "The ash wood pole is polished smooth where steady hands held it for decades. A faint golden spark breathes inside its brass cage."
+
+### `dlg_ember_pickup` (Interact · Bakery Brick Oven · requires `met_kavita`, sets `has_hearth_ember`)
+
+- **Box 1 — (Narration):** "You scoop a live orange hearth ember into a tiny brass flask. Warmth spreads straight across your palms."
+
+### `dlg_lamp_L1_need_items` (Interact · Aangan Lamp `L1` · missing pole or ember)
+
+- **Box 1 — (Narration):** "Aangan Lamp sits cold and tall above the flagstones. You'll need Hari Dada's lamp pole and a live hearth ember from the bakery oven."
+
+### `dlg_lamp_L1_lit` (Interact · Aangan Lamp `L1` · sets `lit_L1`, `seen_mem_1`)
+
+- **Box 1 — (Narration):** "A clean bell note rings across the cobblestones as Aangan Lamp blazes gold. Cottage windows flicker awake, and a stream of amber light arcs up towards the lighthouse."
+
+### `mem_01_watch` (Echo I · after `lit_L1` · sets `seen_mem_1`)
+
+- _Visual cue:_ Warm amber wash. Two silhouettes beside a bell lamp under calm stars.
+- **Line 1 — Hari Dada (Echo):** "Every ship trusts a steady wick, Meera. Keep the diya low in a harbour wind."
+- **Line 2 — Hari Dada (Echo):** "Five lamps keep one heart beating. Never let the night sit alone."
+- **Line 3 — (Fade text):** _Aangan Lamp burns warm — the first thread reaches the tower._
+
+---
+
+## Chapter 2 · The Silent Sails _(Orchard & Windmill)_
+
+### `dlg_Karan_orchard_intro` (Karan · Orchard near shed, first visit · sets `met_Karan`)
+
+- **Box 1 — Karan:** "Namaste! Thank goodness you opened the gate — the fog froze the windmill sails solid."
+- **Box 2 — Karan:** "Without the wind, cold mist smothers Bagicha Lamp. The miller hid a spare crank handle by the crates, and there's a flask of gear oil on the shed shelf."
+- **Choice A:** "I'll get the windmill turning." → `dlg_Karan_help_reply`
+- **Choice B:** "Did you see where the mist came from?" → `dlg_Karan_mist_clue`
+
+### `dlg_Karan_help_reply` (Karan · Orchard)
+
+- **Box 1 — Karan:** "Look on the wooden apple crate just past the shed corner. Once you oil the teeth and mount the handle, those sails will sweep the mist right off."
+
+### `dlg_Karan_mist_clue` (Karan · Orchard)
+
+- **Box 1 — Karan:** "A cold grey wave crept in from the deep marsh three nights ago. It put out every lantern it touched like wet cloth."
+- **Box 2 — Karan:** "Find the spare handle and gear oil by the shed first, then crank the mill."
+
+### `dlg_Karan_reminder` (Karan · Orchard · after `met_Karan`, before `windmill_turned`)
+
+- **Box 1 — Karan:** "The spare crank handle is on the apple crate outside the shed, and the oil flask sits beside it."
+
+### `dlg_Karan_after_L2` (Karan · Orchard · after `lit_L2`, before `sunrise_complete`)
+
+- **Box 1 — Karan:** "Look at the fireflies waking between the apple trees! Hurry carefully through the marsh next — I left a warning by the bridge."
+
+### `dlg_Karan_after_sunrise` (Karan · Orchard · after `sunrise_complete`)
+
+- **Box 1 — Karan:** "Morning light right through the apple leaves! I can't wait to race down to the dock and see the ship arrive."
+
+---
+
+### `dlg_crank_found` (Interact · Apple Crate near Shed · sets `has_crank_handle`)
+
+- **Box 1 — (Narration):** "Wrapped neatly in rough twine sits a forged iron crank handle with a smooth turned-wood grip."
+
+### `dlg_oil_found` (Interact · Shed Shelf · sets `has_oil_flask`)
+
+- **Box 1 — (Narration):** "A small brass-collared flask of thick lamp oil glints in the shadows — just enough to loosen rusted gear teeth."
+
+### `dlg_crank_missing` (Interact · Windmill Crank Frame · missing handle or oil)
+
+- **Box 1 — (Narration):** "Rusted iron teeth grip an empty square shaft. You'll need both the spare crank handle and gear oil from near the orchard shed."
 
 ### `dlg_crank_hint` (Hint after 60 s in Orchard · no progress)
 
-- **Box 1 — (Narration):** "Something metallic glints near the old orchard shed by the east lane."
+- **Box 1 — (Narration):** "Something metallic glints near the apple crate and shed shelf along the east lane."
 
-### `dlg_windmill_turned` (Interact · Windmill Crank Frame · requires `has_crank_handle`, sets `windmill_turned`)
+### `dlg_windmill_turned` (Interact · Windmill Crank Frame · requires `has_crank_handle` & `has_oil_flask`, sets `windmill_turned`)
 
-- **Box 1 — (Narration):** "The wooden teeth catch with a low groan. Slowly, canvas sails wake and sweep the thick mist uphill."
+- **Box 1 — (Narration):** "You oil the iron gears and slide the crank handle onto the square shaft. With a low wooden groan, the sails wake and sweep the thick mist off Bagicha Lamp."
 
-### `dlg_pip_orchard_intro` (Pip · Orchard near shed · first visit · sets `met_pip`)
+### `dlg_lamp_L2_need_windmill` (Interact · Bagicha Lamp `L2` · before `windmill_turned`)
 
-- **Box 1 — Pip:** "Hi! I'm… wait. I brought apples for my mom, I think."
-- **Box 2 — Pip:** "Every time the wind stops, another word slips out of my pocket."
-- **Choice A:** "What's your name?" → `dlg_pip_name_lost`
-- **Choice B:** "I'll get the mill turning." → `dlg_pip_encouraged`
+- **Box 1 — (Narration):** "Cold mist clings thick across the glass. Wake the windmill on the rise to clear the air around it."
 
-### `dlg_pip_name_lost` (Pip · Orchard)
+### `dlg_lamp_L2_lit` (Interact · Bagicha Lamp `L2` · sets `lit_L2`, `seen_mem_2`)
 
-- **Box 1 — Pip:** "Starts with a sound like a pebble in water. Maybe a raindrop."
-- **Box 2 — Pip:** "I wrote it on a crate by the shed, before the fog came down."
+- **Box 1 — (Narration):** "Golden light spills through the apple boughs as fireflies rise from the grass. Far across the bay, a second stream of light joins the tower."
 
-### `dlg_pip_encouraged` (Pip · Orchard)
+### `mem_02_bond` (Echo II · after `lit_L2` · sets `seen_mem_2`)
 
-- **Box 1 — Pip:** "Look by the shed door. The miller hid a spare handle under the apples."
-
-### `dlg_pip_after_L2` (Pip · Orchard · after `lit_L2`)
-
-- **Box 1 — Pip:** "Pip! My name is Pip! My sister draws a little bird beside it."
-- **Box 2 — Pip:** "I'm going to keep saying it all the way back to the bakery."
-
-### `mem_02_trade` (Memory 2 · after `lit_L2` · sets `seen_mem_2`)
-
-- *Visual cue:* Pale gold wash. A tall figure kneeling beside a shorter one, lighting a wick together.
-- **Line 1 — Elian (Memory):** "Don't strike the match toward the gusts. Cup it like a sparrow."
-- **Line 2 — Elian (Memory):** "Good. Now the orchard won't forget its own spring."
-- **Line 3 — (Fade text):** *You remember laughing when the wind blew your hood over your eyes.*
+- _Visual cue:_ Pale gold wash. A tall keeper kneeling to cup a flame with a child.
+- **Line 1 — Hari Dada (Echo):** "Don't strike the match into the wind, beta. Cup it softly, like a little sparrow."
+- **Line 2 — Hari Dada (Echo):** "The villagers think I stayed by accident. Truth is, someone had to keep the lights breathing."
+- **Line 3 — (Fade text):** _Bagicha Lamp shines — the orchard remembers its warmth._
 
 ---
 
-## Chapter 3 · Hollowmere Marsh
+## Chapter 3 · Whispers in the Reeds _(Sagar Taal Marsh)_
 
-### `dlg_pip_marsh_intro` (Pip · Marsh entrance bank · before `lit_L3` · conditional optional echo)
+### `dlg_Karan_marsh_intro` (Interact · Bridge Warning Post / Karan Echo at Marsh Footbridge)
 
-- **Box 1 — Pip:** "My boots sank twice trying to cross. That little moth only stops on flat grey stones."
-- **Box 2 — Pip:** "If you step where it doesn't rest, you'll slide right back here."
+- **Box 1 — Karan:** "My boots sank twice trying to cross here. Jugnu only pauses above solid carved moth stones."
+- **Box 2 — Karan:** "Hold your lamp pole close to watch the faint glow appear. Step off the wrong stone and the mist will push you back."
 
-### `dlg_marsh_stone_wrong` (Feedback · Wrong stepping stone)
+### `dlg_marsh_stone_wrong` (Feedback · First wrong stepping stone)
 
-- **Box 1 — (Narration):** "The moss gives way beneath your heel. Cold mist pulls you back to the last safe post."
+- **Box 1 — (Narration):** "The wet moss slips beneath your heel with a cold splash. Gentle mist pulls you safely back to the last dry post."
 
 ### `dlg_marsh_hint` (Hint after 60 s in Marsh · no progress)
 
-- **Box 1 — (Narration):** "Watch where the amber moth pauses. Only the carved moth stones hold weight."
+- **Box 1 — (Narration):** "Walk slowly with your lamp pole and watch where Jugnu hovers. Only the carved moth stones hold weight."
 
-### `mem_03_first_fog` (Memory 3 · after `lit_L3` · sets `seen_mem_3`)
+### `dlg_marsh_log_page` (Interact · Torn Log Page on Marsh Hub Deck · sets `read_marsh_log_page`)
 
-- *Visual cue:* Cool blue-grey mist split by a single rising lantern glow.
-- **Line 1 — Elian (Memory):** "It crawled off the deep water before dawn, Mira. Quiet as spilled milk."
-- **Line 2 — Elian (Memory):** "By sunrise, Bram forgot his oar knot. I couldn't let it reach your room."
-- **Line 3 — (Fade text):** *You remember him latching the shutters tighter than usual.*
+- **Box 1 — (Narration):** "A damp page from Hari Dada's logbook reads: _The Shadow Tide struck Aastha Chapel first, cutting the circuit that feeds my soul._"
+- **Box 2 — (Narration):** "_If any young lamplighter reads this, align the brass mirrors to bring the sky-light home._"
+
+### `dlg_lamp_L3_lit` (Interact · Taal Lamp `L3` · sets `lit_L3`, `seen_mem_3`)
+
+- **Box 1 — (Narration):** "Warm gold ripples over the dark reeds and pushes the cold marsh haze apart. Above the ridge, the chapel gate and village shortcut rumble open."
+
+### `mem_03_dark_night` (Echo III · after `lit_L3` · sets `seen_mem_3`)
+
+- _Visual cue:_ Cool indigo-teal mist split by one trembling lantern glow.
+- **Line 1 — Hari Dada (Echo):** "The Shadow Tide crawled off the deep sea before dawn, silent as spilled ink."
+- **Line 2 — Hari Dada (Echo):** "Lamp by lamp, the warmth drained away. Inside the dark glass, my voice stopped reaching the shore."
+- **Line 3 — (Fade text):** _Three streams now climb towards the tower._
 
 ---
 
-## Chapter 4 · Chapel Ruins *(The Truth)*
+## Chapter 4 · The Shattered Beam _(Chapel Ruins — Mystery Revealed)_
+
+### `dlg_chapel_inscription` (Interact · Ancient Moth Stone at Trail Fork)
+
+- **Box 1 — (Narration):** "Winged carvings circle one quiet line: _One spirit keeps the watch in darkness until another brings the morning flame._"
+
+### `dlg_chapel_logbook` (Interact · Keeper's Final Logbook on Stone Altar · sets `read_chapel_logbook`)
+
+- **Box 1 — (Narration):** "Leather-bound and worn smooth, the last entry reads: _My duty binds me inside the lantern room while the lamps remain dark._"
+- **Box 2 — (Narration):** "_Relight all five, child of the coast — then my curse breaks, and I may finally go home._"
 
 ### `dlg_chapel_mirror_hint` (Hint after 60 s in Chapel · no progress)
 
-- **Box 1 — (Narration):** "Each mirror turns a quarter step at a time. Catch the beam from the doorway and carry it to the lamp."
+- **Box 1 — (Narration):** "Turn each courtyard brass mirror a quarter step at a time. Guide the pale moonlight cleanly from the archway straight onto Aastha Lamp."
 
-### `dlg_chapel_inscription` (Interact · Ancient Moth Stone at Chapel trail fork)
+### `dlg_lamp_L4_need_mirrors` (Interact · Aastha Lamp `L4` · before `chapel_puzzle_solved`)
 
-- **Box 1 — (Narration):** "Carved wings circle a single line: *One stays in the drift so the harbor keeps its morning.*"
+- **Box 1 — (Narration):** "The wick refuses to stir in the cold shadow. Rotate the three brass mirrors in the courtyard to focus the beam here."
 
-### `mem_04_promise` (Memory 4 · after `lit_L4` · sets `seen_mem_4` · **FIRST REVEAL**)
+### `dlg_lamp_L4_lit` (Interact · Aastha Lamp `L4` · sets `lit_L4`, `seen_mem_4`)
 
-- *Visual cue:* Amber light pouring across stone arches. Elian's silhouette standing alone facing the white sea.
-- **Line 1 — Elian (Memory):** "The lighthouse can't hold the tide empty. Someone has to stand inside the glass."
-- **Line 2 — Elian (Memory):** "You're still small, Mira. Let me hold the fog back until you're tall enough to climb."
-- **Line 3 — (Fade text):** *He didn't vanish. He stayed.*
+- **Box 1 — (Narration):** "Focused light flares bright across the stone arches and sparks Aastha Lamp. High on the cliff, the dark lighthouse glass pulses once like a waking heartbeat."
 
----
+### `mem_04_vow` (Echo IV · after `lit_L4` · sets `seen_mem_4` · **Full Truth Reveal**)
 
-## Chapter 5 · Lighthouse Hill & Endings
-
-### `dlg_elian_lighthouse_intro` (Elian · Lighthouse summit after `lit_L5` · sets `met_elian`)
-
-- **Box 1 — Elian:** "Mira. You grew past my coat sleeve."
-- **Box 2 — Elian:** "The lantern stayed lit all these years. I was only waiting to hear footsteps on the steps."
-- **Choice A:** "I knew you didn't leave me." → `dlg_elian_truth_reply`
-- **Choice B:** "Why didn't you call for help?" → `dlg_elian_truth_why`
-
-### `dlg_elian_truth_reply` (Elian · Lighthouse summit)
-
-- **Box 1 — Elian:** "You held the pole right the way I showed you. Even in the marsh wind."
-- **Box 2 — Elian:** "The island remembers itself now. I'm tired, little moth."
-
-### `dlg_elian_truth_why` (Elian · Lighthouse summit)
-
-- **Box 1 — Elian:** "Because someone had to keep your morning clear. And you needed time to learn the flame."
-- **Box 2 — Elian:** "The fog is quiet now. What would you like us to do?"
-
-### `dlg_elian_final_choice` (Elian · Lighthouse summit · triggers Ending A or Ending B)
-
-- **Box 1 — Elian:** "You can call me back across the threshold, down to the harbor lights. Or let the tide take me home to rest."
-- **Box 2 — Elian:** "Either way, Hollowmere is yours to tend."
-- **Choice A:** "Come home with me." → `ending_bring_home` (sets `ending_chosen = 'home'`)
-- **Choice B:** "You can rest now." → `ending_let_rest` (sets `ending_chosen = 'rest'`)
+- _Visual cue:_ Amber rays pouring through Gothic arches; Hari Dada's silhouette facing the dark sea.
+- **Line 1 — Hari Dada (Echo):** "A storm would have wrecked every boat on the reef if I had left my post."
+- **Line 2 — Hari Dada (Echo):** "So I bound my soul to the tower until the day a new lamplighter could carry the flame higher than me."
+- **Line 3 — (Fade text):** _He was never lost. He was waiting for you to set him free._
 
 ---
 
-### Ending A · `ending_bring_home` *(Warm Lantern Return)*
+## Chapter 5 · Dawn of Sagar Deep _(Lighthouse Hill — Ascension, Then Sunrise)_
 
-- **Box 1 — Elian:** "Alright, Mira. Lead the way down the hill."
-- **Box 2 — (Narration):** "His outline flickers pale and thin beside your coat. Yet his hand sits warm on the brass pole."
-- **Box 3 — (Fade text):** *In the square, Nila lays an extra mug on the sill. Neither of you says whose it is, though everyone remembers.*
-- **Title Card:** *Ending · The Light Kept Home*
+### `dlg_L5_need_valve` (Interact · Usha Lamp `L5` · before `turned_L5_valve`)
 
-### Ending B · `ending_let_rest` *(Quiet Sea Horizon)*
+- **Box 1 — (Narration):** "The great brass heart valve is sealed tight against the night chill. Turn the wheel first to let the oil flow."
 
-- **Box 1 — Elian:** "Thank you for walking all the way up. Keep the wick low in a harbor wind."
-- **Box 2 — (Narration):** "He turns into slow golden dust that climbs the beam and settles across the calm bay."
-- **Box 3 — (Fade text):** *The fog drifts far out past the buoy. On the pier, Wick curls quietly on the warm brass cage.*
-- **Title Card:** *Ending · The Quiet Morning*
+### `dlg_L5_valve_turned` (Interact · `Spin_ValveWheel` on `L5` · sets `turned_L5_valve`)
+
+- **Box 1 — (Narration):** "With a crisp brass chime, the valve spins open and golden oil fills the Fresnel glass basin. Usha Lamp is ready."
+
+### `dlg_lamp_L5_lit` (Interact · Usha Lamp `L5` · requires `turned_L5_valve`, sets `lit_L5`)
+
+- **Box 1 — (Narration):** "Golden fire erupts through the great crystal lens and sweeps across the dark sea. All five streams unite — and before the tower, a radiant figure steps forward."
+
+### `dlg_hari_farewell` (Hari Dada · Lighthouse Summit · after `lit_L5` · sets `met_hari`)
+
+- **Box 1 — Hari Dada:** "Namaste, little Meera. You climbed every step through the mist and brought the five lamps back to life."
+- **Box 2 — Hari Dada:** "When the Shadow Tide cut off their warmth, I could neither light the sea nor leave this cold tower."
+- **Box 3 — Hari Dada:** "Thank you, beta. You broke the curse holding my soul here — at last, I am free to go home to heaven."
+- **Choice A:** "I'll keep the lamps burning for every ship." → `dlg_hari_blessing`
+- **Choice B:** "Rest peacefully, Hari Dada — thank you for guarding us." → `dlg_hari_blessing`
+
+### `dlg_hari_blessing` (Hari Dada · Triggers Sequential Ascension → Slow Sunrise)
+
+- **Box 1 — Hari Dada:** "Bless you, last lamplighter of Sagar Deep. Keep the diya steady, and never fear the dark before morning."
+- **Box 2 — (Narration):** "Hari Dada bows with a gentle smile. His spirit softens into warm golden motes rising quietly towards heaven." _(sets `soul_freed = true` → **triggers Beat 1: Soul Ascension**, followed sequentially by **Beat 2: Slow Sunrise & Ship Arrival**!)_
 
 ---
 
-## Dialogue ID Registry Summary
+## Unified Ending Sequence _(One Ending — Sequential)_
 
-| Chapter | Node Count | Speakers | Key Flags Written |
-| --- | ---: | --- | --- |
-| 1 · Dock & Square | 15 | Bram, Nila, Narration, Elian (Memory) | `met_bram`, `met_nila`, `gate_B2_open`, `has_lamp_pole`, `lit_L1`, `seen_mem_1` |
-| 2 · Orchard & Windmill | 9 | Pip, Narration, Elian (Memory) | `met_pip`, `has_crank_handle`, `windmill_turned`, `lit_L2`, `seen_mem_2` |
-| 3 · Hollowmere Marsh | 4 | Pip, Narration, Elian (Memory) | `lit_L3`, `seen_mem_3` |
-| 4 · Chapel Ruins | 3 | Narration, Elian (Memory) | `lit_L4`, `seen_mem_4` |
-| 5 · Lighthouse & Endings | 6 | Elian, Narration | `met_elian`, `lit_L5`, `ending_chosen` |
+1. **Beat 1 · Ascension to Heaven (`~5 s`):** Hari Dada dissolves completely into a rising column of glowing golden spirit motes ascending into the dark twilight sky above the lighthouse.
+2. **Beat 2 · Slow Sunrise (`~10 s`):** Only **after** the motes fade peacefully into heaven does the eastern horizon begin to glow — indigo melts slowly into apricot rose and sunlit morning gold. The mist dissolves over the ocean, the lighthouse settles into a gentle daytime sweep, joyful bells ring across Sagar Deep, and the stranded **harbour ship** glides safely past the buoy toward the dock.
+3. **Epilogue Card (translucent over the live sunlit 3D world):**
+   - Badge: _Ending · The Dawn of Sagar Deep_
+   - Body: _"Freed from the curse, Hari Dada's soul ascended gently to heaven — and morning returned to Sagar Deep."_
+   - Epilogue: _"Across the bright water, the waiting ship glides safely home. Every lamp rests quiet in the golden sun."_
+   - Buttons: **Explore Morning Island** · **Play Again**
+
+---
+
+## Dialogue ID Registry Summary (Zero Dead Nodes)
+
+| Chapter                   | Node Count | Speakers                            | Key Flags Written                                                                                       |
+| ------------------------- | ---------: | ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 1 · The Darkened Harbour  |         20 | Govind Kaka, Kavita Didi, Narration | `met_govind`, `gate_B2_open`, `met_kavita`, `has_lamp_pole`, `has_hearth_ember`, `lit_L1`, `seen_mem_1` |
+| 2 · The Silent Sails      |         13 | Karan, Narration                    | `met_Karan`, `has_crank_handle`, `has_oil_flask`, `windmill_turned`, `lit_L2`, `seen_mem_2`             |
+| 3 · Whispers in the Reeds |          5 | Karan, Narration                    | `read_marsh_log_page`, `lit_L3`, `seen_mem_3`                                                           |
+| 4 · The Shattered Beam    |          5 | Narration                           | `read_chapel_logbook`, `chapel_puzzle_solved`, `lit_L4`, `seen_mem_4`                                   |
+| 5 · Dawn of Sagar Deep    |          5 | Hari Dada, Narration                | `turned_L5_valve`, `lit_L5`, `met_hari`, `soul_freed`, `sunrise_complete`                               |

@@ -24,11 +24,10 @@ import {
 } from '../puzzles/puzzleLogic';
 import { DialogueSystem, type DialogueUiElements } from '../story/DialogueSystem';
 import { EndingOverlay, type EndingUiElements } from '../story/EndingOverlay';
-import { MemoryOverlay, type MemoryId } from '../story/MemoryOverlay';
 import {
-  selectBramDialogueId,
-  selectNilaDialogueId,
-  selectPipDialogueId,
+  selectGovindDialogueId,
+  selectKaranDialogueId,
+  selectKavitaDialogueId,
   type StoryFlagKey,
   type StoryFlags,
 } from '../story/storyFlags';
@@ -38,6 +37,7 @@ import {
   ISLAND_LAMPS,
   ISLAND_STRUCTURES,
   ISLAND_ZONES,
+  sampleCoastRadius,
   sampleIslandHeight,
   type LampId,
   type ShortcutId,
@@ -46,8 +46,16 @@ import {
 import { IslandState } from '../world/IslandState';
 import { IslandWorld } from '../world/IslandWorld';
 import { NpcManager, type NpcId } from '../world/NpcManager';
-import { createCrankHandleProxy, type CrankHandleProxyHandle } from '../world/proxies/crankHandleProxy';
+import {
+  createCrankHandleProxy,
+  type CrankHandleProxyHandle,
+} from '../world/proxies/crankHandleProxy';
 import { createLampPoleProxy, type LampPoleProxyHandle } from '../world/proxies/lampPoleProxy';
+import {
+  createStoryPickupProxy,
+  type StoryPickupProxyHandle,
+} from '../world/proxies/storyPickupProxy';
+import { SoulAscensionVfx } from '../world/SoulAscensionVfx';
 import { TestCourse } from '../world/TestCourse';
 import { EventBus } from './EventBus';
 import { FixedStepLoop } from './FixedStepLoop';
@@ -69,17 +77,11 @@ export interface GameUiElements {
   zoneBannerSubtitle: HTMLElement;
   respawnFade: HTMLElement;
   objectiveHud: HTMLElement;
+  chapterBadge: HTMLElement;
   objectiveText: HTMLElement;
   interactPrompt: HTMLElement;
   interactLabel: HTMLElement;
   dialogue: DialogueUiElements;
-  memory: {
-    root: HTMLElement;
-    title: HTMLElement;
-    figure: HTMLElement;
-    line: HTMLElement;
-    closing: HTMLElement;
-  };
   ending: EndingUiElements;
   pause: {
     root: HTMLElement;
@@ -122,6 +124,7 @@ export interface GameDebugSnapshot {
   interactTarget: string | null;
   storyFlags: StoryFlags;
   objective: string;
+  atmosphereProgress: number;
 }
 
 declare global {
@@ -131,8 +134,8 @@ declare global {
 }
 
 /**
- * Top-level orchestrator for Phase 1 & 2. Supports cleanly switching between
- * Hollowmere Island (default) and the Phase 1 greybox Test Course.
+ * Top-level orchestrator for Sagar Deep. Supports cleanly switching between
+ * Sagar Deep Island (default) and the Phase 1 greybox Test Course.
  */
 export class Game {
   private readonly config: GameConfig;
@@ -151,7 +154,6 @@ export class Game {
   private readonly audio = new AudioSystem();
   private readonly interaction: InteractionSystem;
   private readonly dialogue: DialogueSystem;
-  private readonly memory: MemoryOverlay;
   private readonly ending: EndingOverlay;
   private readonly loop: FixedStepLoop;
   private puzzleState: PuzzleSaveState = createDefaultPuzzleState();
@@ -166,13 +168,29 @@ export class Game {
   private islandWorld: IslandWorld | null = null;
   private npcManager: NpcManager | null = null;
   private lampPoleProxy: LampPoleProxyHandle | null = null;
+  private lampPoleCollider: { setEnabled: (enabled: boolean) => void } | null = null;
   private crankHandleProxy: CrankHandleProxyHandle | null = null;
+  private hearthEmberProxy: StoryPickupProxyHandle | null = null;
+  private gearOilProxy: StoryPickupProxyHandle | null = null;
+  private marshLogPageProxy: StoryPickupProxyHandle | null = null;
+  private marshWickProxy: StoryPickupProxyHandle | null = null;
+  private chapelLogbookProxy: StoryPickupProxyHandle | null = null;
+  private soulAscensionVfx: SoulAscensionVfx | null = null;
   private chapelBeams: ChapelBeamVisual | null = null;
   private marshVisual: MarshPuzzleVisual | null = null;
   private readonly orchardHintTimer = new HintTimer();
   private readonly marshHintTimer = new HintTimer();
   private readonly chapelHintTimer = new HintTimer();
   private marshResetCooldownSec = 0;
+  private finalePhase: 'idle' | 'ascension' | 'sunrise' | 'done' = 'idle';
+  private finaleElapsedSec = 0;
+  private activeEventCam: {
+    fromPos: { x: number; y: number; z: number };
+    toPos: { x: number; y: number; z: number };
+    lookAt: { x: number; y: number; z: number };
+    elapsed: number;
+    duration: number;
+  } | null = null;
   private testCourse: TestCourse | null = null;
   private worldMode: WorldMode = 'island';
 
@@ -193,6 +211,11 @@ export class Game {
   private pathTimerRunning = false;
   private zoneBannerTimerId: number | null = null;
   private respawnFadeTimerId: number | null = null;
+  private lastShadowAtmo = -1;
+  private lastShadowGlbsLoaded = false;
+  private lastShadowLampCount = -1;
+  private lastShadowPlayerPos = { x: 999, y: 999, z: 999 };
+  private shadowMoveCooldown = 0;
   private disposed = false;
 
   private constructor(
@@ -221,21 +244,21 @@ export class Game {
     this.renderer.shadowMap.enabled = true;
     // PCFShadowMap replaces deprecated PCFSoftShadowMap (deprecated since Three r186).
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Cache directional shadow map between static frames (zero asset degradation, ~50% fewer tris/frame!).
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
 
     this.scene = new THREE.Scene();
     this.physicsDebug = new PhysicsDebugRenderer(this.scene);
     this.playerVisual = new PlayerVisual(this.scene, this.config);
 
     this.interaction = new InteractionSystem(ui.interactPrompt, ui.interactLabel);
-    this.memory = new MemoryOverlay(
-      ui.memory.root,
-      ui.memory.title,
-      ui.memory.figure,
-      ui.memory.line,
-      ui.memory.closing,
-    );
     this.ending = new EndingOverlay(ui.ending, {
       onFreeRoam: () => {
+        this.finalePhase = 'idle';
+        this.camera.setCinematicPose(null);
+        this.camera.snapToTarget(this.player.getTelemetry().position);
+        this.ui.objectiveHud.classList.remove('hidden');
         this.setPlaying(true);
         this.ui.canvas.focus();
       },
@@ -248,8 +271,16 @@ export class Game {
     this.dialogue = new DialogueSystem(ui.dialogue, {
       getFlags: () => this.storyState.mutableFlags,
       onFlagsChanged: (changes) => {
-        if ('has_lamp_pole' in changes || 'has_crank_handle' in changes) {
+        if ('has_oil_flask' in changes) {
+          this.audio.play('oilSplash');
+        } else if (
+          'has_lamp_pole' in changes ||
+          'has_hearth_ember' in changes ||
+          'has_crank_handle' in changes
+        ) {
           this.audio.play('pickup');
+        } else if ('windmill_turned' in changes || 'turned_L5_valve' in changes) {
+          this.audio.play('gearTurn');
         }
         this.applyStoryFlagsToWorld();
         this.autosave();
@@ -270,18 +301,94 @@ export class Game {
         this.ui.hudHint.classList.remove('hidden');
         this.npcManager?.setTalking(null);
         this.camera.setDialogueFocus(null);
-        if (lastNodeId === 'dlg_lamp_L1_lit_2') {
-          this.triggerMemory('mem_01_voice');
+        if (lastNodeId === 'dlg_govind_dock_intro') {
+          this.islandWorld?.triggerMistShowcase('village');
+          this.startEventCamera(
+            { x: 5.5, y: 4.1, z: 43.5 },
+            { x: 7.4, y: 3.6, z: 41.2 },
+            { x: 10.6, y: 2.7, z: 34.8 },
+            2.1,
+          );
+          this.showZoneBanner('Village Gate', 'The harbour mist lifts.');
+        } else if (lastNodeId === 'dlg_lamp_L1_lit') {
+          this.storyState.setFlags({ seen_mem_1: true });
+          this.autosave();
+          this.islandWorld?.triggerLampShowcase('L1');
+          this.islandWorld?.triggerMistShowcase('orchard');
+          this.showZoneBanner('Aangan Lamp', 'The mist clears towards the orchard.');
+          this.startEventCamera(
+            { x: 1.5, y: 4.3, z: 29.6 },
+            { x: 0.4, y: 4.8, z: 30.8 },
+            { x: 3.5, y: 4.2, z: 22.8 },
+            2.5,
+          );
+        } else if (lastNodeId === 'dlg_windmill_turned') {
+          this.islandWorld?.triggerWindmillShowcase();
+          this.showZoneBanner('Orchard Windmill', 'The sails catch the breeze.');
+          this.startEventCamera(
+            { x: -27.5, y: 6.2, z: 6.5 },
+            { x: -25.8, y: 7.0, z: 8.2 },
+            { x: -37.2, y: 8.4, z: -2.8 },
+            2.6,
+          );
         } else if (lastNodeId === 'dlg_lamp_L2_lit') {
-          this.triggerMemory('mem_02_trade');
+          this.storyState.setFlags({ seen_mem_2: true });
+          this.autosave();
+          this.islandWorld?.triggerLampShowcase('L2');
+          this.islandWorld?.triggerMistShowcase('marsh');
+          this.showZoneBanner('Bagicha Lamp', 'The marsh path opens east.');
+          this.startEventCamera(
+            { x: -24.5, y: 4.2, z: 10.8 },
+            { x: -23.0, y: 4.9, z: 12.2 },
+            { x: -28.4, y: 4.5, z: 5.6 },
+            2.5,
+          );
         } else if (lastNodeId === 'dlg_lamp_L3_lit') {
-          this.triggerMemory('mem_03_first_fog');
+          this.storyState.setFlags({ seen_mem_3: true });
+          this.autosave();
+          this.islandWorld?.triggerLampShowcase('L3');
+          this.islandWorld?.triggerMistShowcase('chapel');
+          this.showZoneBanner('Taal Lamp', 'The hill path to the chapel clears.');
+          this.startEventCamera(
+            { x: 30.8, y: 3.1, z: 11.4 },
+            { x: 29.5, y: 3.8, z: 12.8 },
+            { x: 35.2, y: 3.0, z: 4.8 },
+            2.5,
+          );
         } else if (lastNodeId === 'dlg_lamp_L4_lit') {
-          this.triggerMemory('mem_04_promise');
-        } else if (lastNodeId === 'ending_bring_home_2') {
-          this.showEnding('home');
-        } else if (lastNodeId === 'ending_let_rest_2') {
-          this.showEnding('rest');
+          this.storyState.setFlags({ seen_mem_4: true });
+          this.autosave();
+          this.islandWorld?.triggerLampShowcase('L4');
+          this.islandWorld?.triggerMistShowcase('lighthouse');
+          this.showZoneBanner('Aastha Lamp', 'The lantern tower stirs above.');
+          this.startEventCamera(
+            { x: 26.8, y: 7.8, z: -14.8 },
+            { x: 25.0, y: 8.4, z: -13.2 },
+            { x: 31.2, y: 7.5, z: -21.2 },
+            2.5,
+          );
+        } else if (lastNodeId === 'dlg_L5_valve_turned') {
+          this.islandWorld?.triggerSparkPulse({ x: -7.7, y: 12.8, z: -41.64 }, 0xffdc78);
+          this.startEventCamera(
+            { x: -5.4, y: 14.0, z: -38.4 },
+            { x: -4.8, y: 14.3, z: -37.8 },
+            { x: -8.2, y: 13.4, z: -41.6 },
+            1.6,
+          );
+        } else if (lastNodeId === 'dlg_lamp_L5_lit') {
+          this.islandWorld?.triggerLampShowcase('L5');
+          this.applyStoryFlagsToWorld();
+          this.showZoneBanner('Usha Lamp', 'Hari Dada awaits by the lighthouse door.');
+          this.startEventCamera(
+            { x: -1.8, y: 14.3, z: -36.8 },
+            { x: -1.2, y: 14.0, z: -37.8 },
+            { x: -4.5, y: 13.4, z: -42.5 },
+            2.6,
+          );
+        } else if (lastNodeId === 'dlg_hari_blessing_2') {
+          this.startFinaleSequence();
+        } else {
+          this.restoreGameplayPointerLock();
         }
       },
     });
@@ -294,7 +401,11 @@ export class Game {
     this.input = new InputManager(ui.canvas, this.events);
     this.input.setActive(false);
 
-    this.topDownMap = new TopDownMap(ui.mapOverlay);
+    this.topDownMap = new TopDownMap(ui.mapOverlay, {
+      onCloseRequested: () => {
+        this.setMapVisible(false);
+      },
+    });
     this.applyStoryFlagsToWorld();
 
     this.debugPanel = new DebugPanel(ui.debugContainer, this.config, {
@@ -318,19 +429,19 @@ export class Game {
       },
       onAdvanceProgression: () => {
         this.islandState.advanceProgression();
-        this.islandWorld?.syncState(this.islandState);
+        this.islandWorld?.syncState(this.islandState, false);
       },
       onUnlockAll: () => {
         this.islandState.unlockAll();
-        this.islandWorld?.syncState(this.islandState);
+        this.islandWorld?.syncState(this.islandState, true);
       },
       onResetProgression: () => {
         this.islandState.resetProgression();
-        this.islandWorld?.syncState(this.islandState);
+        this.islandWorld?.syncState(this.islandState, true);
       },
       onToggleLamp: (lampId, lit) => {
         this.islandState.setLampLit(lampId, lit);
-        this.islandWorld?.syncState(this.islandState);
+        this.islandWorld?.syncState(this.islandState, false);
       },
       onTogglePathTimer: () => {
         this.pathTimerRunning = !this.pathTimerRunning;
@@ -352,7 +463,15 @@ export class Game {
       },
       onResetSave: () => {
         this.startNewGame();
-        this.showZoneBanner('Save Reset', 'Returned to Chapter 1 · Dock');
+        this.showZoneBanner('Save cleared', 'Back at Harbour Dock.');
+      },
+      onSetAtmosphere: (progress) => {
+        this.islandWorld?.setAtmosphereOverride(progress, true);
+        if (progress !== null) {
+          this.islandWorld?.setShipSunriseProgress(Math.max(0, (progress - 0.82) / 0.18));
+        } else {
+          this.islandWorld?.setShipSunriseProgress(0);
+        }
       },
     });
 
@@ -371,12 +490,20 @@ export class Game {
         this.toggleFreeCam();
       }),
       this.events.on('togglePause', () => {
-        if (!this.hasStartedOnce || this.ending.isOpen || this.memory.isOpen) return;
+        if (this.topDownMap.isVisible) {
+          this.setMapVisible(false);
+          return;
+        }
+        if (this.activeEventCam) {
+          this.endEventCamera();
+          return;
+        }
+        if (!this.hasStartedOnce || this.finalePhase !== 'idle') return;
         this.setPlaying(!this.playing);
       }),
       this.events.on('interact', () => {
-        if (this.memory.isOpen) {
-          this.memory.advance();
+        if (this.activeEventCam) {
+          this.endEventCamera();
           return;
         }
         if (!this.dialogue.isOpen) {
@@ -384,8 +511,8 @@ export class Game {
         }
       }),
       this.events.on('dialogueAdvance', () => {
-        if (this.memory.isOpen) {
-          this.memory.advance();
+        if (this.activeEventCam) {
+          this.endEventCamera();
           return;
         }
         this.audio.play('dialogueAdvance');
@@ -402,8 +529,14 @@ export class Game {
       }),
       this.events.on('pointerLockChanged', (locked) => {
         if (locked) {
-          if (this.debugPanel.isVisible || this.topDownMap.isVisible || this.camera.isFreeCam) {
-            // Guard against async pointer-lock grant arriving after debug/map/free-cam opened.
+          if (
+            this.debugPanel.isVisible ||
+            this.topDownMap.isVisible ||
+            this.camera.isFreeCam ||
+            this.dialogue.isOpen ||
+            this.activeEventCam !== null
+          ) {
+            // Guard against async pointer-lock grant arriving after debug/map/dialogue/free-cam opened.
             this.keepPlayingOnUnlock = true;
             this.input.exitPointerLock();
             return;
@@ -432,11 +565,16 @@ export class Game {
         this.hasStartedOnce = true;
       }
       this.ui.newGameConfirm.classList.add('hidden');
-      this.setPlaying(true);
-      if (!this.debugPanel.isVisible && !this.topDownMap.isVisible) {
-        this.input.requestPointerLock();
+      if (this.finalePhase === 'idle') {
+        this.setPlaying(true);
+        if (!this.debugPanel.isVisible && !this.topDownMap.isVisible) {
+          this.input.requestPointerLock();
+        }
+        this.ui.canvas.focus();
+      } else {
+        this.ui.playOverlay.classList.add('hidden');
+        this.ui.pause.root.classList.add('hidden');
       }
-      this.ui.canvas.focus();
     };
     this.onPlayClickBound = () => {
       this.audio.unlock();
@@ -481,7 +619,7 @@ export class Game {
         !this.topDownMap.isVisible &&
         !this.camera.isFreeCam &&
         !this.dialogue.isOpen &&
-        !this.memory.isOpen
+        !this.activeEventCam
       ) {
         this.input.requestPointerLock();
       }
@@ -556,8 +694,8 @@ export class Game {
   start(): void {
     this.refreshTitleButtons();
     this.ui.playOverlay.classList.remove('hidden');
-    this.ui.hudHint.classList.remove('hidden');
-    this.ui.objectiveHud.classList.remove('hidden');
+    this.ui.hudHint.classList.add('hidden');
+    this.ui.objectiveHud.classList.add('hidden');
     this.renderer.render(this.scene, this.camera.camera);
     this.loop.start();
   }
@@ -575,8 +713,20 @@ export class Game {
     this.npcManager = null;
     this.lampPoleProxy?.dispose();
     this.lampPoleProxy = null;
+    this.lampPoleCollider = null;
     this.crankHandleProxy?.dispose();
     this.crankHandleProxy = null;
+    this.hearthEmberProxy?.dispose();
+    this.hearthEmberProxy = null;
+    this.gearOilProxy?.dispose();
+    this.gearOilProxy = null;
+    this.marshLogPageProxy?.dispose();
+    this.marshLogPageProxy = null;
+    this.chapelLogbookProxy?.dispose();
+    this.chapelLogbookProxy = null;
+    this.soulAscensionVfx?.dispose();
+    this.soulAscensionVfx = null;
+    this.finalePhase = 'idle';
     this.chapelBeams?.dispose();
     this.chapelBeams = null;
     this.marshVisual?.dispose();
@@ -629,12 +779,13 @@ export class Game {
       glbsLoaded: this.islandWorld?.isGlbLoaded ?? false,
       dialogueOpen: this.dialogue.isOpen,
       dialogueNodeId: this.dialogue.currentNodeId,
-      memoryOpen: this.memory.isOpen,
+      memoryOpen: false,
       hasSave: this.saveSystem.hasSave(),
       chapter: this.storyState.derive().chapter,
       interactTarget: this.interaction.currentTarget?.id ?? null,
       storyFlags: this.storyState.snapshot,
       objective: this.storyState.derive().objective,
+      atmosphereProgress: this.islandWorld?.getAtmosphereState()?.progress ?? 0,
     };
   }
 
@@ -667,11 +818,18 @@ export class Game {
     this.debugPanel.dispose();
     this.input.dispose();
     this.audio.dispose();
-    this.memory.close();
+    this.ending.close();
     this.interaction.clear();
     this.npcManager?.dispose();
     this.lampPoleProxy?.dispose();
+    this.lampPoleCollider = null;
     this.crankHandleProxy?.dispose();
+    this.hearthEmberProxy?.dispose();
+    this.gearOilProxy?.dispose();
+    this.marshLogPageProxy?.dispose();
+    this.marshWickProxy?.dispose();
+    this.chapelLogbookProxy?.dispose();
+    this.soulAscensionVfx?.dispose();
     this.chapelBeams?.dispose();
     this.marshVisual?.dispose();
     this.playerVisual.dispose();
@@ -695,12 +853,91 @@ export class Game {
       this.npcManager = new NpcManager(this.scene, physics, this.islandWorld.unsafeColliders);
       void this.npcManager.loadAll();
 
-      // Elian's lamp pole pickup resting beside the Village Square well.
-      this.lampPoleProxy = createLampPoleProxy(this.scene, 1.35, 1.6, 25.0);
+      // Hari Dada's lamp pole pickup leaning cleanly against the Village Square well rim.
+      this.lampPoleProxy = createLampPoleProxy(this.scene, 1.12, 1.6, 25.0);
+      const poleCol = physics.createStaticCylinder(0.14, 0.92, { x: 1.12, y: 1.6 + 0.92, z: 25.0 });
+      this.islandWorld.unsafeColliders.add(poleCol.handle);
+      this.lampPoleCollider = poleCol;
 
-      // Missing windmill crank handle tucked beside the Orchard Shed crates (Chapter 2).
-      const crankGroundY = sampleIslandHeight(-24.5, 0.25);
-      this.crankHandleProxy = createCrankHandleProxy(this.scene, -24.5, crankGroundY, 0.25);
+      // Missing windmill crank handle on slatted apple crate clear of the Orchard Shed (Chapter 2).
+      const crankX = -22.6;
+      const crankZ = 1.35;
+      const crankGroundY = sampleIslandHeight(crankX, crankZ);
+      this.crankHandleProxy = createCrankHandleProxy(this.scene, crankX, crankGroundY, crankZ);
+      const crateCol = physics.createStaticBox({
+        halfExtents: { x: 0.38, y: 0.25, z: 0.31 },
+        position: { x: crankX, y: crankGroundY + 0.25, z: crankZ },
+      });
+      this.islandWorld.unsafeColliders.add(crateCol.handle);
+
+      // Ch 1: Bakery brick oven Hearth Ember brass flask pickup.
+      this.hearthEmberProxy = createStoryPickupProxy(this.scene, {
+        name: 'HearthEmberPickup',
+        glbUrl: './assets/models/PROP_OIL_FLASK.glb',
+        position: { x: 8.6, y: 1.6, z: 26.55 },
+        ringColor: 0xff8c42,
+        ringRadius: 0.42,
+        bobAmp: 0.04,
+        spinSpeed: 0.7,
+        emissiveTintHex: 0xff6e24,
+        emissiveIntensity: 2.0,
+      });
+
+      // Ch 2: Orchard shed Gear Oil brass flask pickup.
+      const oilY = sampleIslandHeight(-25.1, 1.45);
+      this.gearOilProxy = createStoryPickupProxy(this.scene, {
+        name: 'GearOilPickup',
+        glbUrl: './assets/models/PROP_OIL_FLASK.glb',
+        position: { x: -25.1, y: oilY, z: 1.45 },
+        ringColor: 0xffcf60,
+        ringRadius: 0.42,
+        bobAmp: 0.04,
+        spinSpeed: 0.55,
+        emissiveTintHex: 0xffc84a,
+        emissiveIntensity: 1.8,
+      });
+
+      // Ch 3: Torn Log Page lying flat on the octagonal Marsh hub deck (y = 0.60).
+      this.marshLogPageProxy = createStoryPickupProxy(this.scene, {
+        name: 'MarshLogPagePickup',
+        glbUrl: './assets/models/PROP_LOG_PAGE.glb',
+        position: { x: 33.75, y: 0.605, z: 5.55 },
+        yawRad: 0.55,
+        scale: 1.6,
+        ringColor: 0xffe09a,
+        ringRadius: 0.36,
+        bobAmp: 0,
+        spinSpeed: 0,
+      });
+
+      // Ch 3: Sacred Reed Wick brass flask waiting at the far north stepping stone (#6).
+      this.marshWickProxy = createStoryPickupProxy(this.scene, {
+        name: 'MarshWickPickup',
+        glbUrl: './assets/models/PROP_OIL_FLASK.glb',
+        position: { x: 36.6, y: 0.22, z: -7.2 },
+        ringColor: 0xffd070,
+        ringRadius: 0.44,
+        bobAmp: 0.05,
+        spinSpeed: 0.8,
+        emissiveTintHex: 0xffc04c,
+        emissiveIntensity: 2.2,
+      });
+
+      // Ch 4: Keeper's Final Logbook resting flush on the carved stone Chapel altar.
+      this.chapelLogbookProxy = createStoryPickupProxy(this.scene, {
+        name: 'ChapelLogbookPickup',
+        glbUrl: './assets/models/PROP_KEEPERS_LOGBOOK.glb',
+        position: { x: 28.0, y: 5.94, z: -34.18 },
+        yawRad: 0,
+        scale: 1.25,
+        ringColor: 0xa6e0ff,
+        ringRadius: 0.46,
+        bobAmp: 0,
+        spinSpeed: 0,
+      });
+
+      // Beat 1 Finale: Hari Dada rising golden spirit motes VFX.
+      this.soulAscensionVfx = new SoulAscensionVfx(this.scene);
 
       // Chapel 3-mirror light beam visual (Chapter 4) & Marsh stone moth-glyph pads (Chapter 3).
       this.chapelBeams = new ChapelBeamVisual(this.scene);
@@ -745,13 +982,35 @@ export class Game {
     return { player, camera };
   }
 
-  private toggleMap(): void {
-    if (this.worldMode !== 'island') return;
-    this.topDownMap.toggle();
-    if (this.topDownMap.isVisible && this.input.isPointerLocked) {
-      this.keepPlayingOnUnlock = true;
-      this.input.exitPointerLock();
+  private restoreGameplayPointerLock(): void {
+    if (
+      this.playing &&
+      !this.debugPanel.isVisible &&
+      !this.topDownMap.isVisible &&
+      !this.camera.isFreeCam &&
+      !this.dialogue.isOpen &&
+      !this.activeEventCam
+    ) {
+      this.input.requestPointerLock();
+      this.ui.canvas.focus();
     }
+  }
+
+  private setMapVisible(visible: boolean): void {
+    if (this.worldMode !== 'island' && visible) return;
+    this.topDownMap.setVisible(visible);
+    if (visible) {
+      if (this.input.isPointerLocked) {
+        this.keepPlayingOnUnlock = true;
+        this.input.exitPointerLock();
+      }
+    } else {
+      this.restoreGameplayPointerLock();
+    }
+  }
+
+  private toggleMap(): void {
+    this.setMapVisible(!this.topDownMap.isVisible);
   }
 
   private toggleFreeCam(): void {
@@ -762,9 +1021,12 @@ export class Game {
       this.keepPlayingOnUnlock = true;
       this.input.exitPointerLock();
     }
+    // Also guard legacy Free Cam banner string
     this.showZoneBanner(
       active ? 'Free Camera ON' : 'Free Camera OFF',
-      active ? 'WASD fly · E/Space up · Q/C down · Drag/Mouse look · Scroll speed · F exit' : 'Returned to Mira',
+      active
+        ? 'WASD fly · E/Space up · Q/C down · Drag/Mouse look · Scroll speed · F exit'
+        : 'Returned to Meera',
     );
   }
 
@@ -812,11 +1074,7 @@ export class Game {
   private refreshTitleButtons(): void {
     const hasSave = this.saveSystem.hasSave();
     this.ui.continueButton.classList.toggle('hidden', !hasSave || this.hasStartedOnce);
-    this.ui.playButton.textContent = this.hasStartedOnce
-      ? 'Resume'
-      : hasSave
-        ? 'New Game'
-        : 'Click to Play';
+    this.ui.playButton.textContent = this.hasStartedOnce ? 'Resume' : hasSave ? 'New Game' : 'Play';
   }
 
   private autosave(): void {
@@ -837,9 +1095,15 @@ export class Game {
   private loadSavedProgress(): boolean {
     const saved = this.saveSystem.load();
     if (!saved) return false;
+    this.finalePhase = 'idle';
+    this.finaleElapsedSec = 0;
+    this.soulAscensionVfx?.stop();
+    this.camera.setCinematicPose(null);
+    this.ending.close();
+
     this.storyState.replaceAll(saved.flags);
     this.puzzleState = {
-      chapelMirrors: [...saved.puzzles.chapelMirrors] as [number, number, number],
+      chapelMirrors: [...saved.puzzles.chapelMirrors] as [number, number, number, number],
       marshCheckpointIndex: saved.puzzles.marshCheckpointIndex,
     };
     this.player.teleportTo(
@@ -848,12 +1112,52 @@ export class Game {
     );
     this.camera.snapToTarget(saved.player);
     this.islandState.updatePlayerZone(saved.player.x, saved.player.z);
-    this.applyStoryFlagsToWorld();
+
+    // Sync counters BEFORE applying flags so continuing never triggers phantom lamp/barrier SFX.
+    const view = this.storyState.derive();
+    this.lastLitCount = view.litLamps.length;
+    this.lastBarrierCount = view.openBarriers.length;
+    this.applyStoryFlagsToWorld(true);
+
+    if (saved.flags.sunrise_complete || saved.flags.ending_chosen === 'dawn') {
+      // Completed Morning Free Roam: snap straight to finished daylight with ship docked & beams cleared.
+      this.islandWorld?.setAtmosphereOverride(1.0, true);
+      this.islandWorld?.setShipSunriseProgress(1.0);
+      this.islandWorld?.setEnergyStreamsHidden(true);
+      this.chapelBeams?.setMorningHidden(true);
+      this.npcManager?.setVisible('elian', false);
+      this.renderer.shadowMap.needsUpdate = true;
+    } else if (saved.flags.soul_freed) {
+      // Reloaded mid-finale (after Beat 1 saved): smoothly resume Beat 2 sunrise & ship arrival!
+      this.finalePhase = 'sunrise';
+      this.finaleElapsedSec = 0;
+      this.playing = false;
+      this.input.setActive(false);
+      this.interaction.setSuppressed(true);
+      this.ui.hudHint.classList.add('hidden');
+      this.ui.objectiveHud.classList.add('hidden');
+      this.npcManager?.setVisible('elian', false);
+      this.islandWorld?.setAtmosphereOverride(0.86, true);
+      this.islandWorld?.setShipSunriseProgress(0);
+    } else {
+      this.islandWorld?.setAtmosphereOverride(null, true);
+      this.islandWorld?.setShipSunriseProgress(0);
+      this.islandWorld?.setEnergyStreamsHidden(false);
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     return true;
   }
 
   private startNewGame(): void {
     this.saveSystem.clear();
+    this.finalePhase = 'idle';
+    this.finaleElapsedSec = 0;
+    this.soulAscensionVfx?.stop();
+    this.camera.setCinematicPose(null);
+    this.islandWorld?.setAtmosphereOverride(null, true);
+    this.islandWorld?.setEnergyStreamsHidden(false);
+    this.islandWorld?.setShipSunriseProgress(0);
+    this.npcManager?.setOpacity('elian', 1);
     this.storyState.reset();
     this.puzzleState = createDefaultPuzzleState();
     this.islandState.resetProgression();
@@ -866,44 +1170,94 @@ export class Game {
     );
     this.lastLitCount = 0;
     this.lastBarrierCount = 1;
-    this.applyStoryFlagsToWorld();
+    this.activeEventCam = null;
+    this.applyStoryFlagsToWorld(true);
     this.autosave();
   }
 
-  private triggerMemory(id: MemoryId): void {
-    this.audio.play('memoryStart');
-    this.input.setDialogueMode(true);
+  private startEventCamera(
+    fromPos: { x: number; y: number; z: number },
+    toPos: { x: number; y: number; z: number },
+    lookAt: { x: number; y: number; z: number },
+    duration: number,
+  ): void {
+    if (this.finalePhase !== 'idle') return;
+    this.activeEventCam = { fromPos, toPos, lookAt, elapsed: 0, duration };
     this.interaction.setSuppressed(true);
-    this.ui.hudHint.classList.add('hidden');
-    void this.memory.play(id).then(() => {
-      this.input.setDialogueMode(this.dialogue.isOpen);
-      this.interaction.setSuppressed(this.dialogue.isOpen);
-      if (!this.dialogue.isOpen) {
-        this.ui.hudHint.classList.remove('hidden');
-      }
-      this.autosave();
-    });
+    this.camera.setCinematicPose(fromPos, lookAt);
   }
 
-  private showEnding(choice: 'home' | 'rest'): void {
-    this.audio.play('memoryStart');
+  private endEventCamera(): void {
+    if (!this.activeEventCam) return;
+    this.activeEventCam = null;
+    this.camera.setCinematicPose(null);
+    this.interaction.setSuppressed(!this.playing || this.camera.isFreeCam || this.dialogue.isOpen);
+    this.restoreGameplayPointerLock();
+  }
+
+  private startFinaleSequence(): void {
+    if (this.finalePhase !== 'idle') return;
+    this.finalePhase = 'ascension';
+    this.finaleElapsedSec = 0;
     this.playing = false;
     this.input.setActive(false);
     this.interaction.setSuppressed(true);
     this.ui.hudHint.classList.add('hidden');
-    this.ending.show(choice);
+    this.ui.objectiveHud.classList.add('hidden');
+    // Hold twilight sky (0.86) during Beat 1 — sunrise starts ONLY AFTER Hari Dada ascends!
+    this.islandWorld?.setAtmosphereOverride(0.86, false);
+    this.islandWorld?.setShipSunriseProgress(0);
+    this.npcManager?.setVisible('elian', true);
+    this.npcManager?.setOpacity('elian', 1);
+    this.soulAscensionVfx?.start({ x: -4.5, y: 12.0, z: -42.5 });
+    this.audio.play('ascension');
+    this.autosave();
+  }
+
+  private showEnding(): void {
+    this.finalePhase = 'idle';
+    this.finaleElapsedSec = 0;
+    this.storyState.setFlags({ soul_freed: true, sunrise_complete: true, ending_chosen: 'dawn' });
+    this.applyStoryFlagsToWorld();
+    this.islandWorld?.setAtmosphereOverride(1.0, true);
+    this.islandWorld?.setEnergyStreamsHidden(true);
+    this.islandWorld?.setShipSunriseProgress(1.0);
+    this.chapelBeams?.setMorningHidden(true);
+    this.npcManager?.setVisible('elian', false);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.audio.play('harbourBell');
+    // Immediately hand control back to Meera with a brief auto-dismissing epilogue toast!
+    this.camera.setCinematicPose(null);
+    this.camera.snapToTarget(this.player.getTelemetry().position);
+    this.setPlaying(true);
+    this.ui.canvas.focus();
+    this.ending.show(4500);
     this.autosave();
   }
 
   private jumpToChapter(chapter: 1 | 2 | 3 | 4 | 5): void {
     this.dialogue.close();
-    this.memory.close();
+    this.activeEventCam = null;
+    this.camera.setCinematicPose(null);
     this.ending.close();
     this.storyState.jumpToChapter(chapter);
     if (chapter <= 4) {
-      this.puzzleState.chapelMirrors = [...CHAPEL_INITIAL_ANGLES] as [number, number, number];
+      this.puzzleState.chapelMirrors = [...CHAPEL_INITIAL_ANGLES] as [
+        number,
+        number,
+        number,
+        number,
+      ];
     } else {
-      this.puzzleState.chapelMirrors = [...CHAPEL_SOLVED_ANGLES] as [number, number, number];
+      this.puzzleState.chapelMirrors = [...CHAPEL_SOLVED_ANGLES] as [
+        number,
+        number,
+        number,
+        number,
+      ];
+    }
+    if (chapter <= 3) {
+      this.islandWorld?.setEnergyStreamsHidden(false);
     }
     const zoneIndexByChapter: Record<1 | 2 | 3 | 4 | 5, number> = {
       1: 1,
@@ -912,7 +1266,7 @@ export class Game {
       4: 5,
       5: 6,
     };
-    this.applyStoryFlagsToWorld();
+    this.applyStoryFlagsToWorld(true);
     this.teleportToZone(zoneIndexByChapter[chapter]);
     this.autosave();
   }
@@ -920,23 +1274,33 @@ export class Game {
   private solveCurrentPuzzle(): void {
     const ch = this.storyState.derive().chapter;
     if (ch === 2) {
-      this.storyState.setFlags({ has_crank_handle: true, windmill_turned: true });
+      this.storyState.setFlags({
+        has_crank_handle: true,
+        has_oil_flask: true,
+        windmill_turned: true,
+      });
       this.orchardHintTimer.reset();
       this.audio.play('puzzleSolved');
-      this.showZoneBanner('Windmill Solved', 'The orchard mist clears. Light L2!');
+      this.showZoneBanner('Windmill Solved', 'The orchard mist clears. Light Bagicha Lamp (L2)!');
     } else if (ch === 3) {
+      this.storyState.setFlags({ read_marsh_log_page: true, has_marsh_wick: true });
       this.puzzleState.marshCheckpointIndex = 6;
       this.marshHintTimer.reset();
       this.audio.play('puzzleSolved');
       this.player.teleportTo({ x: 35.0, y: 0.62, z: 4.8 });
       this.camera.snapToTarget({ x: 35.0, y: 0.62, z: 4.8 });
-      this.showZoneBanner('Marsh Crossed', 'Placed at the hub deck beside L3.');
+      this.showZoneBanner('Marsh Crossed', 'Placed at the hub deck with Sacred Reed Wick.');
     } else if (ch === 4) {
-      this.puzzleState.chapelMirrors = [...CHAPEL_SOLVED_ANGLES] as [number, number, number];
+      this.puzzleState.chapelMirrors = [...CHAPEL_SOLVED_ANGLES] as [
+        number,
+        number,
+        number,
+        number,
+      ];
       this.storyState.setFlags({ chapel_puzzle_solved: true });
       this.chapelHintTimer.reset();
       this.audio.play('puzzleSolved');
-      this.showZoneBanner('Mirrors Aligned', 'Light beam reaches L4!');
+      this.showZoneBanner('Mirrors Aligned', 'Moonlight beam reaches Aastha Lamp (L4)!');
     } else {
       this.showZoneBanner('Debug', `No active puzzle in Chapter ${ch}.`);
     }
@@ -951,22 +1315,19 @@ export class Game {
       this.ui.playOverlay.classList.add('hidden');
       this.ui.pause.root.classList.add('hidden');
       this.ui.hudHint.classList.remove('hidden');
-    } else if (this.hasStartedOnce && !this.ending.isOpen && !this.memory.isOpen) {
+      this.ui.objectiveHud.classList.remove('hidden');
+    } else if (this.hasStartedOnce && !this.activeEventCam) {
       this.ui.pause.sensitivityInput.value = String(this.config.camera.mouseSensitivity);
       this.ui.pause.invertYCheckbox.checked = this.config.camera.invertY;
       this.ui.pause.root.classList.remove('hidden');
       this.loop.resetAccumulator();
-    } else if (!this.ending.isOpen && !this.memory.isOpen) {
+    } else if (!this.activeEventCam) {
       this.refreshTitleButtons();
       this.ui.playOverlay.classList.remove('hidden');
       this.loop.resetAccumulator();
     }
     this.interaction.setSuppressed(
-      !playing ||
-        this.camera.isFreeCam ||
-        this.dialogue.isOpen ||
-        this.memory.isOpen ||
-        this.ending.isOpen,
+      !playing || this.camera.isFreeCam || this.dialogue.isOpen || this.activeEventCam !== null,
     );
   }
 
@@ -1002,33 +1363,65 @@ export class Game {
       });
     };
 
-    registerNpc('bram', 'Talk to Bram', () => selectBramDialogueId(this.storyState.mutableFlags));
-    registerNpc('nila', 'Talk to Nila', () => selectNilaDialogueId(this.storyState.mutableFlags));
-    registerNpc('pip', 'Talk to Pip', () => selectPipDialogueId(this.storyState.mutableFlags));
-    registerNpc('elian', 'Speak with Elian', () => 'dlg_elian_lighthouse_intro');
+    registerNpc('bram', 'Talk to Govind Kaka', () =>
+      selectGovindDialogueId(this.storyState.mutableFlags),
+    );
+    registerNpc('nila', 'Talk to Kavita Didi', () =>
+      selectKavitaDialogueId(this.storyState.mutableFlags),
+    );
+    registerNpc('pip', 'Talk to Karan', () => selectKaranDialogueId(this.storyState.mutableFlags));
+    registerNpc('elian', 'Speak with Hari Dada', () => 'dlg_hari_farewell');
 
-    // Ch 1: Elian's lamp pole pickup resting against the Village Square well.
+    // Ch 1: Hari Dada's lamp pole pickup leaning against the Village Square well.
     this.interaction.register({
       id: 'pickup-lamp-pole',
-      label: "Take Elian's Lamp Pole",
-      position: { x: 1.35, y: 1.6, z: 25.0 },
+      label: "Take Hari Dada's Lamp Pole",
+      position: { x: 1.12, y: 1.6, z: 25.0 },
       radius: 2.8,
       cameraFocusHeight: 0.9,
       isAvailable: () =>
-        this.storyState.getFlag('met_nila') && !this.storyState.getFlag('has_lamp_pole'),
+        this.storyState.getFlag('met_kavita') && !this.storyState.getFlag('has_lamp_pole'),
       onInteract: () => {
-        this.camera.setDialogueFocus({ x: 1.35, y: 2.4, z: 25.0 });
+        this.camera.setDialogueFocus({ x: 1.12, y: 2.4, z: 25.0 });
         this.dialogue.start('dlg_pole_pickup');
       },
     });
 
-    // Ch 1: Great Lamp L1 (Village Square Bell Lamp).
+    // Ch 1: Optional dead harbour buoy notice on pier edge.
+    this.interaction.register({
+      id: 'dock-buoy-notice',
+      label: 'Inspect Harbour Buoy Lantern',
+      position: { x: -1.05, y: 0.7, z: 48.2 },
+      radius: 2.5,
+      cameraFocusHeight: 0.8,
+      onInteract: () => {
+        this.camera.setDialogueFocus({ x: -1.05, y: 1.4, z: 48.2 });
+        this.dialogue.start('dlg_harbour_notice');
+      },
+    });
+
+    // Ch 1: Bakery brick oven Hearth Ember brass flask pickup.
+    this.interaction.register({
+      id: 'pickup-hearth-ember',
+      label: 'Gather Hearth Ember',
+      position: { x: 8.6, y: 1.6, z: 26.55 },
+      radius: 2.8,
+      cameraFocusHeight: 0.8,
+      isAvailable: () =>
+        this.storyState.getFlag('met_kavita') && !this.storyState.getFlag('has_hearth_ember'),
+      onInteract: () => {
+        this.camera.setDialogueFocus({ x: 8.6, y: 2.2, z: 26.55 });
+        this.dialogue.start('dlg_ember_pickup');
+      },
+    });
+
+    // Ch 1: Great Lamp L1 (Aangan Lamp — requires both Lamp Pole & Hearth Ember).
     const l1 = ISLAND_LAMPS.find((l) => l.id === 'L1');
     if (l1) {
       const l1Col = this.islandWorld?.getColliderHandle('L1');
       this.interaction.register({
         id: 'lamp-L1',
-        label: 'Light Bell Lamp (L1)',
+        label: 'Light Aangan Lamp',
         position: l1.position,
         radius: 3.4,
         ...(l1Col !== undefined ? { colliderHandle: l1Col } : {}),
@@ -1040,8 +1433,11 @@ export class Game {
             y: l1.position.y + 2.3,
             z: l1.position.z,
           });
-          if (!this.storyState.getFlag('has_lamp_pole')) {
-            this.dialogue.start('dlg_lamp_L1_need_pole');
+          if (
+            !this.storyState.getFlag('has_lamp_pole') ||
+            !this.storyState.getFlag('has_hearth_ember')
+          ) {
+            this.dialogue.start('dlg_lamp_L1_need_items');
           } else {
             this.dialogue.start('dlg_lamp_L1_lit');
           }
@@ -1050,7 +1446,7 @@ export class Game {
     }
 
     // Ch 2: Missing Windmill Crank Handle pickup beside the Orchard Shed.
-    const crankPos = this.crankHandleProxy?.position ?? { x: -24.5, y: 1.85, z: 0.25 };
+    const crankPos = this.crankHandleProxy?.position ?? { x: -22.6, y: 1.85, z: 1.35 };
     this.interaction.register({
       id: 'pickup-crank-handle',
       label: 'Take Windmill Crank Handle',
@@ -1065,13 +1461,29 @@ export class Game {
       },
     });
 
-    // Ch 2: Orchard Windmill Crank Frame (`PROP_WINDMILL_CRANK`).
+    // Ch 2: Orchard Shed Gear Oil flask pickup.
+    const oilY = sampleIslandHeight(-25.1, 1.45);
+    this.interaction.register({
+      id: 'pickup-gear-oil',
+      label: 'Take Gear Oil Flask',
+      position: { x: -25.1, y: oilY, z: 1.45 },
+      radius: 2.8,
+      cameraFocusHeight: 0.7,
+      isAvailable: () => !this.storyState.getFlag('has_oil_flask'),
+      onInteract: () => {
+        this.orchardHintTimer.reset();
+        this.camera.setDialogueFocus({ x: -25.1, y: oilY + 0.6, z: 1.45 });
+        this.dialogue.start('dlg_oil_found');
+      },
+    });
+
+    // Ch 2: Orchard Windmill Crank Frame (`PROP_WINDMILL_CRANK` — requires handle + gear oil!).
     const wmCrank = ISLAND_STRUCTURES.find((s) => s.id === 'orchard-crank');
     if (wmCrank) {
       const crankCol = this.islandWorld?.getColliderHandle('orchard-crank');
       this.interaction.register({
         id: 'orchard-crank',
-        label: 'Turn Windmill Crank',
+        label: 'Oil & Turn Windmill Crank',
         position: wmCrank.position,
         radius: 3.4,
         ...(crankCol !== undefined ? { colliderHandle: crankCol } : {}),
@@ -1083,7 +1495,10 @@ export class Game {
             y: wmCrank.position.y + 1.0,
             z: wmCrank.position.z,
           });
-          if (!this.storyState.getFlag('has_crank_handle')) {
+          if (
+            !this.storyState.getFlag('has_crank_handle') ||
+            !this.storyState.getFlag('has_oil_flask')
+          ) {
             this.dialogue.start('dlg_crank_missing');
           } else {
             this.orchardHintTimer.reset();
@@ -1100,7 +1515,7 @@ export class Game {
       const l2Col = this.islandWorld?.getColliderHandle('L2');
       this.interaction.register({
         id: 'lamp-L2',
-        label: 'Light Orchard Lamp (L2)',
+        label: 'Light Bagicha Lamp',
         position: l2.position,
         radius: 3.4,
         ...(l2Col !== undefined ? { colliderHandle: l2Col } : {}),
@@ -1122,13 +1537,56 @@ export class Game {
       });
     }
 
-    // Ch 3: Great Lamp L3 (Leaning Marsh Lamp).
+    // Ch 3: Karan's marsh bridge warning note at footbridge entry.
+    this.interaction.register({
+      id: 'marsh-warning-note',
+      label: "Read Karan's Bridge Warning",
+      position: { x: 19.6, y: 0.72, z: 9.5 },
+      radius: 3.0,
+      cameraFocusHeight: 0.9,
+      onInteract: () => {
+        this.camera.setDialogueFocus({ x: 19.6, y: 1.4, z: 9.5 });
+        this.dialogue.start('dlg_Karan_marsh_intro');
+      },
+    });
+
+    // Ch 3: Torn Log Page lying on the octagonal Marsh hub deck.
+    this.interaction.register({
+      id: 'marsh-log-page',
+      label: 'Read Torn Log Page',
+      position: { x: 33.75, y: 0.61, z: 5.55 },
+      radius: 2.6,
+      cameraFocusHeight: 0.7,
+      isAvailable: () => !this.storyState.getFlag('read_marsh_log_page'),
+      onInteract: () => {
+        this.camera.setDialogueFocus({ x: 33.75, y: 1.1, z: 5.55 });
+        this.dialogue.start('dlg_marsh_log_page');
+      },
+    });
+
+    // Ch 3: Sacred Reed Wick pickup on the far north stepping stone (#6).
+    this.interaction.register({
+      id: 'marsh-reed-wick',
+      label: 'Take Sacred Reed Wick',
+      position: { x: 36.6, y: 0.22, z: -7.2 },
+      radius: 2.8,
+      cameraFocusHeight: 0.7,
+      isAvailable: () =>
+        !this.storyState.getFlag('has_marsh_wick') && !this.storyState.getFlag('lit_L3'),
+      onInteract: () => {
+        this.marshHintTimer.reset();
+        this.camera.setDialogueFocus({ x: 36.6, y: 0.85, z: -7.2 });
+        this.dialogue.start('dlg_marsh_wick_found');
+      },
+    });
+
+    // Ch 3: Great Lamp L3 (Leaning Marsh Lamp — requires torn log page + Sacred Reed Wick!).
     const l3 = ISLAND_LAMPS.find((l) => l.id === 'L3');
     if (l3) {
       const l3Col = this.islandWorld?.getColliderHandle('L3');
       this.interaction.register({
         id: 'lamp-L3',
-        label: 'Light Marsh Lamp (L3)',
+        label: 'Light Taal Lamp',
         position: l3.position,
         radius: 3.6,
         ...(l3Col !== undefined ? { colliderHandle: l3Col } : {}),
@@ -1141,7 +1599,14 @@ export class Game {
             y: l3.position.y + 2.1,
             z: l3.position.z,
           });
-          this.dialogue.start('dlg_lamp_L3_lit');
+          if (
+            !this.storyState.getFlag('read_marsh_log_page') ||
+            !this.storyState.getFlag('has_marsh_wick')
+          ) {
+            this.dialogue.start('dlg_lamp_L3_need_wick');
+          } else {
+            this.dialogue.start('dlg_lamp_L3_lit');
+          }
         },
       });
     }
@@ -1160,26 +1625,43 @@ export class Game {
       },
     });
 
-    // Ch 4: 3 Rotatable Chapel Mirrors (`PROP_CHAPEL_MIRROR`).
-    const mirrorIds = ['chapel-mirror-1', 'chapel-mirror-2', 'chapel-mirror-3'] as const;
-    mirrorIds.forEach((structId, idx) => {
-      const mStruct = ISLAND_STRUCTURES.find((s) => s.id === structId);
-      if (!mStruct) return;
-      const mirrorIndex = idx as 0 | 1 | 2;
-      const mCol = this.islandWorld?.getColliderHandle(structId);
+    // Ch 4: Keeper's Final Logbook resting atop the carved stone Chapel altar.
+    this.interaction.register({
+      id: 'chapel-keepers-logbook',
+      label: "Read Keeper's Logbook",
+      position: { x: 28.0, y: 5.94, z: -34.18 },
+      radius: 2.9,
+      cameraFocusHeight: 0.7,
+      onInteract: () => {
+        this.camera.setDialogueFocus({ x: 28.0, y: 6.4, z: -34.18 });
+        this.dialogue.start('dlg_chapel_logbook');
+      },
+    });
+
+    // Ch 4: ALL 4 Rotatable Chapel Mirrors (Sanctuary M0 inside ruin + Courtyard M1..M3).
+    const mirrorDefs: readonly { id: string; label: string; index: 0 | 1 | 2 | 3 }[] = [
+      { id: 'chapel-mirror-0', label: 'Rotate Sanctuary Mirror', index: 0 },
+      { id: 'chapel-mirror-1', label: 'Rotate Mirror 1', index: 1 },
+      { id: 'chapel-mirror-2', label: 'Rotate Mirror 2', index: 2 },
+      { id: 'chapel-mirror-3', label: 'Rotate Mirror 3', index: 3 },
+    ];
+    for (const def of mirrorDefs) {
+      const mStruct = ISLAND_STRUCTURES.find((s) => s.id === def.id);
+      if (!mStruct) continue;
+      const mCol = this.islandWorld?.getColliderHandle(def.id);
       this.interaction.register({
-        id: structId,
-        label: `Rotate Mirror ${idx + 1}`,
+        id: def.id,
+        label: def.label,
         position: mStruct.position,
         radius: 3.4,
         ...(mCol !== undefined ? { colliderHandle: mCol } : {}),
         cameraFocusHeight: 1.4,
         isAvailable: () => !this.storyState.getFlag('lit_L4'),
         onInteract: () => {
-          this.rotateChapelMirror(mirrorIndex);
+          this.rotateChapelMirror(def.index);
         },
       });
-    });
+    }
 
     // Ch 4: Great Lamp L4 (Chapel Gothic Lamp).
     const l4 = ISLAND_LAMPS.find((l) => l.id === 'L4');
@@ -1187,7 +1669,7 @@ export class Game {
       const l4Col = this.islandWorld?.getColliderHandle('L4');
       this.interaction.register({
         id: 'lamp-L4',
-        label: 'Light Chapel Lamp (L4)',
+        label: 'Light Aastha Lamp',
         position: l4.position,
         radius: 3.6,
         ...(l4Col !== undefined ? { colliderHandle: l4Col } : {}),
@@ -1209,13 +1691,28 @@ export class Game {
       });
     }
 
-    // Ch 5: Great Lamp L5 (Lighthouse Fresnel Lamp) — pre-wired for Stage D!
+    // Ch 5: Interactive brass heart valve (`Spin_ValveWheel`) on Usha Lamp (L5).
+    this.interaction.register({
+      id: 'lamp-L5-valve',
+      label: 'Turn Brass Heart Valve',
+      position: { x: -7.7, y: 12.58, z: -41.64 },
+      radius: 3.1,
+      cameraFocusHeight: 0.9,
+      isAvailable: () => !this.storyState.getFlag('turned_L5_valve'),
+      onInteract: () => {
+        this.audio.play('puzzleSolved');
+        this.camera.setDialogueFocus({ x: -7.7, y: 12.9, z: -41.64 });
+        this.dialogue.start('dlg_L5_valve_turned');
+      },
+    });
+
+    // Ch 5: Great Lamp L5 (Usha Lamp — requires turning the brass heart valve first!).
     const l5 = ISLAND_LAMPS.find((l) => l.id === 'L5');
     if (l5) {
       const l5Col = this.islandWorld?.getColliderHandle('L5');
       this.interaction.register({
         id: 'lamp-L5',
-        label: 'Light Lighthouse Lamp (L5)',
+        label: 'Light Usha Lamp',
         position: l5.position,
         radius: 4.0,
         ...(l5Col !== undefined ? { colliderHandle: l5Col } : {}),
@@ -1227,13 +1724,17 @@ export class Game {
             y: l5.position.y + 2.5,
             z: l5.position.z,
           });
-          this.dialogue.start('dlg_lamp_L5_lit');
+          if (!this.storyState.getFlag('turned_L5_valve')) {
+            this.dialogue.start('dlg_L5_need_valve');
+          } else {
+            this.dialogue.start('dlg_lamp_L5_lit');
+          }
         },
       });
     }
   }
 
-  private rotateChapelMirror(index: 0 | 1 | 2): void {
+  private rotateChapelMirror(index: 0 | 1 | 2 | 3): void {
     this.chapelHintTimer.reset();
     this.puzzleState.chapelMirrors = rotateMirror(this.puzzleState.chapelMirrors, index);
     const beam = computeChapelBeams(this.puzzleState.chapelMirrors);
@@ -1243,16 +1744,23 @@ export class Game {
     if (beam.solved && !this.storyState.getFlag('chapel_puzzle_solved')) {
       this.audio.play('puzzleSolved');
       this.storyState.setFlags({ chapel_puzzle_solved: true });
-      this.showZoneBanner('Light Beam Connected', 'The Chapel Lamp (L4) is ready to light!');
+      this.showZoneBanner('Beam connected', 'Aastha Lamp is ready to light.');
+      this.islandWorld?.triggerSparkPulse({ x: 31.2, y: 7.4, z: -21.2 }, 0xc8ebff);
+      this.startEventCamera(
+        { x: 25.4, y: 8.6, z: -14.2 },
+        { x: 26.8, y: 8.2, z: -15.6 },
+        { x: 31.2, y: 7.2, z: -21.2 },
+        1.9,
+      );
     } else {
-      this.audio.play('puzzleStep');
+      this.audio.play('mirrorRatchet');
     }
     this.applyStoryFlagsToWorld();
     this.autosave();
   }
 
   private resetCurrentPuzzles(): void {
-    this.puzzleState.chapelMirrors = [...CHAPEL_INITIAL_ANGLES] as [number, number, number];
+    this.puzzleState.chapelMirrors = [...CHAPEL_INITIAL_ANGLES] as [number, number, number, number];
     this.puzzleState.marshCheckpointIndex = -1;
     this.orchardHintTimer.reset();
     this.marshHintTimer.reset();
@@ -1260,19 +1768,34 @@ export class Game {
     this.applyStoryFlagsToWorld();
   }
 
-  private applyStoryFlagsToWorld(): void {
+  private applyStoryFlagsToWorld(instant = false): void {
     const view = this.storyState.derive();
 
-    // Objective HUD derived strictly from typed StoryState.
+    // Minimal top-left HUD: chapter name and next instruction only.
+    this.ui.chapterBadge.textContent = view.chapterTitle;
     this.ui.objectiveText.textContent = view.objective;
 
-    // Lamp pole pickup visibility vs Mira carrying the staff.
+    // Lamp pole pickup visibility vs Mira carrying the staff (disable collider once picked up!).
     this.lampPoleProxy?.setVisible(!view.staffVisible);
+    this.lampPoleCollider?.setEnabled(!view.staffVisible);
     this.playerVisual.setStaffVisible(view.staffVisible);
 
-    // Ch 2: Crank handle pickup & windmill sails.
+    // Ch 1 & 2: Pickups & windmill crank/oil visuals.
+    this.hearthEmberProxy?.setVisible(
+      this.storyState.getFlag('met_kavita') && !this.storyState.getFlag('has_hearth_ember'),
+    );
     this.crankHandleProxy?.setVisible(!this.storyState.getFlag('has_crank_handle'));
-    this.islandWorld?.setWindmillTurned(this.storyState.getFlag('windmill_turned'));
+    this.gearOilProxy?.setVisible(!this.storyState.getFlag('has_oil_flask'));
+    this.marshLogPageProxy?.setVisible(!this.storyState.getFlag('read_marsh_log_page'));
+    this.marshWickProxy?.setVisible(
+      !this.storyState.getFlag('has_marsh_wick') && !this.storyState.getFlag('lit_L3'),
+    );
+    this.islandWorld?.setWindmillTurned(this.storyState.getFlag('windmill_turned'), instant);
+    this.islandWorld?.setL5ValveTurned(this.storyState.getFlag('turned_L5_valve'));
+    this.islandWorld?.setLighthouseHeartbeat(
+      this.storyState.getFlag('lit_L4') && !this.storyState.getFlag('lit_L5'),
+    );
+    this.islandWorld?.setEnergyStreamsHidden(this.storyState.getFlag('sunrise_complete'));
 
     // Ch 3: Marsh stepping-stone rings & next safe stone highlight.
     const nextStone = getNextSafeMarshStone(this.puzzleState.marshCheckpointIndex);
@@ -1284,6 +1807,7 @@ export class Game {
     this.islandWorld?.setChapelMirrorAngles(this.puzzleState.chapelMirrors);
     this.chapelBeams?.setStatus(beam);
     this.chapelBeams?.setRingsVisible(!this.storyState.getFlag('lit_L4'));
+    this.chapelBeams?.setMorningHidden(this.storyState.getFlag('sunrise_complete'));
 
     // Barriers, shortcuts & Great Lamps derived from StoryState.
     for (const z of ISLAND_ZONES) {
@@ -1295,8 +1819,8 @@ export class Game {
     for (const id of allLampIds) {
       this.islandState.setLampLit(id, view.litLamps.includes(id));
     }
-    this.islandWorld?.syncState(this.islandState);
-    this.islandWorld?.setWickTarget(view.wickTarget);
+    this.islandWorld?.syncState(this.islandState, instant);
+    this.islandWorld?.setWickTarget(view.jugnuTarget);
 
     // Play placeholder sound cues when lamps ignite or barriers open.
     if (view.litLamps.length > this.lastLitCount) {
@@ -1307,8 +1831,15 @@ export class Game {
     this.lastLitCount = view.litLamps.length;
     this.lastBarrierCount = view.openBarriers.length;
 
-    // Elian appears on Lighthouse summit once L5 is lit.
-    this.npcManager?.setVisible('elian', view.elianVisible);
+    // Hari Dada appears on Lighthouse summit as soon as Usha Lamp (L5) is lit.
+    // Only guard hiding him while dialogue or Beat 1 ascension dissolve is still running!
+    if (view.hariVisible && this.finalePhase === 'idle') {
+      this.npcManager?.setVisible('elian', true);
+      this.npcManager?.setOpacity('elian', 1);
+    } else if (!view.hariVisible && this.finalePhase === 'idle' && !this.dialogue.isOpen) {
+      this.npcManager?.setVisible('elian', false);
+      this.npcManager?.setOpacity('elian', 0);
+    }
   }
 
   private handleResize(): void {
@@ -1323,7 +1854,7 @@ export class Game {
 
   private fixedUpdate(fixedDt: number): void {
     const tickInput =
-      this.camera.isFreeCam || this.dialogue.isOpen || this.memory.isOpen
+      this.camera.isFreeCam || this.dialogue.isOpen || this.activeEventCam !== null
         ? { moveX: 0, moveY: 0, run: false, jumpHeld: false, jumpPressed: false }
         : this.input.consumeFixedTickInput();
     this.player.fixedUpdate(fixedDt, tickInput, this.camera.yaw);
@@ -1362,12 +1893,95 @@ export class Game {
     }
 
     this.islandWorld?.update(clampedDt, playerTelemetry.position);
+    const atmo = this.islandWorld?.getAtmosphereState();
+    if (atmo) {
+      this.chapelBeams?.setCelestialColor(atmo.chapelCoreHex, atmo.chapelSheathHex);
+      this.audio.setAtmosphereMood(atmo.progress, this.storyState.getFlag('lit_L5'));
+    }
+    if (this.worldMode === 'island') {
+      const px = playerTelemetry.position.x;
+      const pz = playerTelemetry.position.z;
+      const onPier = pz >= 43.0 && Math.abs(px) < 12.0;
+      const distFromShore = onPier
+        ? 0
+        : Math.max(0, sampleCoastRadius(Math.atan2(pz, px)) - Math.hypot(px, pz));
+      // Smoothly silence ocean waves once > 22 m inland; full gentle shore wash within 5 m of sea.
+      const tShore = Math.max(0, Math.min(1, (distFromShore - 5.0) / 17.0));
+      const shoreProx = 1.0 - tShore * tShore * (3.0 - 2.0 * tShore);
+      this.audio.setShoreProximity(shoreProx);
+    } else {
+      this.audio.setShoreProximity(0);
+    }
     this.npcManager?.update(clampedDt, playerTelemetry.position);
     this.lampPoleProxy?.update(clampedDt);
     this.crankHandleProxy?.update(clampedDt);
+    this.hearthEmberProxy?.update(clampedDt);
+    this.gearOilProxy?.update(clampedDt);
+    this.marshLogPageProxy?.update(clampedDt);
+    this.marshWickProxy?.update(clampedDt);
+    this.chapelLogbookProxy?.update(clampedDt);
     this.chapelBeams?.update(clampedDt);
+    this.marshVisual?.setProximityState(
+      playerTelemetry.position.x,
+      playerTelemetry.position.z,
+      this.storyState.getFlag('has_lamp_pole'),
+    );
     this.marshVisual?.update(clampedDt);
     this.dialogue.update(clampedDt);
+
+    // Brief skippable in-world event showcase camera (lamp ignite, windmill wake, mist clear, beam connect)
+    if (this.activeEventCam) {
+      const ev = this.activeEventCam;
+      ev.elapsed += clampedDt;
+      const p = Math.min(1, ev.elapsed / ev.duration);
+      const ease = p * p * (3 - 2 * p);
+      this.camera.setCinematicPose(
+        {
+          x: ev.fromPos.x + (ev.toPos.x - ev.fromPos.x) * ease,
+          y: ev.fromPos.y + (ev.toPos.y - ev.fromPos.y) * ease,
+          z: ev.fromPos.z + (ev.toPos.z - ev.fromPos.z) * ease,
+        },
+        ev.lookAt,
+      );
+      if (p >= 1) {
+        this.endEventCamera();
+      }
+    }
+
+    // Sequential Finale Cutscene: Beat 1 (Hari Dada Ascension ~5 s) -> Beat 2 (Slow Sunrise & Ship ~9.5 s) -> Epilogue
+    if (this.finalePhase === 'ascension') {
+      this.finaleElapsedSec += clampedDt;
+      const aProgress = Math.min(1, this.finaleElapsedSec / 5.0);
+      // Dissolve Hari Dada gracefully into golden rising motes over the first 2.6 s
+      this.npcManager?.setOpacity('elian', Math.max(0, 1 - this.finaleElapsedSec / 2.6));
+      this.camera.setCinematicPose(
+        { x: -1.1, y: 13.6 + aProgress * 1.4, z: -35.8 - aProgress * 0.4 },
+        { x: -4.5, y: 13.2 + aProgress * 6.2, z: -42.5 },
+      );
+      const finished = this.soulAscensionVfx?.update(clampedDt) ?? true;
+      if (finished) {
+        this.storyState.setFlags({ soul_freed: true });
+        this.npcManager?.setVisible('elian', false);
+        this.finalePhase = 'sunrise';
+        this.finaleElapsedSec = 0;
+        this.autosave();
+      }
+    } else if (this.finalePhase === 'sunrise') {
+      this.finaleElapsedSec += clampedDt;
+      const sProgress = Math.min(1, this.finaleElapsedSec / 9.5);
+      const ease = sProgress * sProgress * (3 - 2 * sProgress);
+      // Slow sunrise sky melt (0.86 -> 1.00) + stranded harbour ship gliding across the cove!
+      this.islandWorld?.setAtmosphereOverride(0.86 + ease * 0.14, true);
+      this.islandWorld?.setShipSunriseProgress(ease);
+      // Sweep cleanly from south-west across the Dock cove framing the arriving kotia ship, pier, Lighthouse & rising sun
+      this.camera.setCinematicPose(
+        { x: -18.0 + ease * 6.0, y: 12.5 - ease * 2.7, z: 88.0 - ease * 9.0 },
+        { x: 12.0 - ease * 7.0, y: 4.0 + ease * 1.2, z: 56.0 - ease * 12.0 },
+      );
+      if (sProgress >= 1) {
+        this.showEnding();
+      }
+    }
 
     // Ch 3: Marsh stepping-stone check (wrong stone fades Mira back to last safe checkpoint!)
     if (this.marshResetCooldownSec > 0) {
@@ -1377,7 +1991,7 @@ export class Game {
       this.worldMode === 'island' &&
       this.playing &&
       !this.dialogue.isOpen &&
-      !this.memory.isOpen &&
+      !this.activeEventCam &&
       !this.storyState.getFlag('lit_L3') &&
       this.marshResetCooldownSec <= 0
     ) {
@@ -1388,34 +2002,39 @@ export class Game {
       );
       if (stone && playerTelemetry.grounded) {
         if (stone.safe) {
+          this.marshVisual?.markSafeVisited(stone.index);
           if (stone.index > this.puzzleState.marshCheckpointIndex) {
             this.puzzleState.marshCheckpointIndex = stone.index;
-            const nextSafe = getNextSafeMarshStone(stone.index);
-            this.marshVisual?.setNextSafeStone(nextSafe?.index ?? stone.index);
             this.marshHintTimer.reset();
             this.autosave();
           }
         } else {
           this.audio.play('wrongStep');
+          this.marshVisual?.triggerStoneWobble(stone.index);
           this.marshResetCooldownSec = 1.0;
           this.triggerRespawnFade();
           this.player.teleportTo(stone.checkpoint);
           this.camera.snapToTarget(stone.checkpoint);
-          this.showZoneBanner('Slippery Moss', 'Returned to the safe marsh post.');
+          if (!this.storyState.getFlag('seen_marsh_wrong_once')) {
+            this.dialogue.start('dlg_marsh_stone_wrong');
+          } else {
+            this.showZoneBanner('Slippery moss', 'Back on the dry deck.');
+          }
         }
       }
     }
 
     // 60 s no-progress gentle hints (never block movement!)
     const activeZoneId = this.islandState.activeZone?.id ?? null;
-    const hintActive = this.playing && !this.dialogue.isOpen && !this.memory.isOpen && !this.camera.isFreeCam;
+    const hintActive =
+      this.playing && !this.dialogue.isOpen && !this.activeEventCam && !this.camera.isFreeCam;
     if (
       this.orchardHintTimer.tick(
         clampedDt,
         hintActive && activeZoneId === 'orchard' && !this.storyState.getFlag('has_crank_handle'),
       )
     ) {
-      this.showZoneBanner('Gentle Hint', 'Something metallic glints beside the orchard shed crates.');
+      this.showZoneBanner('Orchard shed', 'Check the crates along the east lane.');
     }
     if (
       this.marshHintTimer.tick(
@@ -1423,7 +2042,7 @@ export class Game {
         hintActive && activeZoneId === 'marsh' && !this.storyState.getFlag('lit_L3'),
       )
     ) {
-      this.showZoneBanner('Gentle Hint', 'Only the amber-ringed moth stones hold weight.');
+      this.showZoneBanner('Marsh stones', 'Only the carved stones hold weight.');
     }
     if (
       this.chapelHintTimer.tick(
@@ -1431,22 +2050,30 @@ export class Game {
         hintActive && activeZoneId === 'chapel' && !this.storyState.getFlag('chapel_puzzle_solved'),
       )
     ) {
-      this.showZoneBanner('Gentle Hint', 'Rotate the three brass mirrors to carry the beam to L4.');
+      this.showZoneBanner(
+        'Chapel mirrors',
+        'Aim the ruin mirror out the doorway, then turn the three outside.',
+      );
     }
 
-    // Subtle placeholder footstep clicks paced by Mira's movement speed.
+    // Surface-aware footsteps paced by Meera's movement speed (wood pier/boardwalk, stone plaza/chapel, grass).
     if (
       this.playing &&
       !this.dialogue.isOpen &&
-      !this.memory.isOpen &&
+      !this.activeEventCam &&
       !this.camera.isFreeCam &&
       playerTelemetry.grounded &&
       playerTelemetry.horizontalSpeed > 0.6
     ) {
-      this.footstepAccum += clampedDt * (playerTelemetry.horizontalSpeed > 2.9 ? 3.2 : 1.9);
+      this.footstepAccum += clampedDt * (playerTelemetry.horizontalSpeed > 4.2 ? 3.5 : 2.3);
       if (this.footstepAccum >= 1) {
         this.footstepAccum = 0;
-        this.audio.play('footstep');
+        const px = playerTelemetry.position.x;
+        const pz = playerTelemetry.position.z;
+        const isPier = pz > 44.0 && Math.abs(px) < 5.5;
+        const isBoardwalk = px > 19.0 && px < 38.0 && pz > -10.5 && pz < 10.5;
+        const isPlaza = Math.hypot(px, pz - 25) < 7.2 || Math.hypot(px - 28, pz + 31) < 6.0;
+        this.audio.playFootstep(isPier || isBoardwalk ? 'wood' : isPlaza ? 'stone' : 'grass');
       }
     } else {
       this.footstepAccum = 0;
@@ -1457,7 +2084,7 @@ export class Game {
       this.playing &&
       !this.camera.isFreeCam &&
       !this.dialogue.isOpen &&
-      !this.memory.isOpen
+      !this.activeEventCam
     ) {
       this.interaction.update(
         playerTelemetry.position,
@@ -1470,10 +2097,38 @@ export class Game {
     }
 
     this.physicsDebug.update(this.physics);
+    // Refresh directional shadow map only when world/lighting changes or Meera travels (>= 0.18 m),
+    // keeping full-detail shadows razor-sharp while eliminating redundant 60 Hz shadow passes!
+    const curAtmo = atmo?.progress ?? 0;
+    const curGlbs = this.islandWorld?.isGlbLoaded ?? false;
+    const curLamps = this.islandState.getSnapshot().litLamps.length;
+    const pMoved = Math.hypot(
+      playerTelemetry.position.x - this.lastShadowPlayerPos.x,
+      playerTelemetry.position.z - this.lastShadowPlayerPos.z,
+    );
+    this.shadowMoveCooldown = Math.max(0, this.shadowMoveCooldown - clampedDt);
+    if (
+      curGlbs !== this.lastShadowGlbsLoaded ||
+      curLamps !== this.lastShadowLampCount ||
+      Math.abs(curAtmo - this.lastShadowAtmo) > 0.015 ||
+      (pMoved > 0.18 && this.shadowMoveCooldown <= 0)
+    ) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.lastShadowGlbsLoaded = curGlbs;
+      this.lastShadowLampCount = curLamps;
+      this.lastShadowAtmo = curAtmo;
+      this.lastShadowPlayerPos = { ...playerTelemetry.position };
+      this.shadowMoveCooldown = 0.08;
+    }
     this.renderer.render(this.scene, this.camera.camera);
 
     if (this.worldMode === 'island') {
-      this.topDownMap.render(playerTelemetry.position, playerTelemetry.yawRad, this.islandState);
+      const storyView = this.storyState.derive();
+      this.topDownMap.render(playerTelemetry.position, playerTelemetry.yawRad, this.islandState, {
+        objectiveTarget: storyView.jugnuTarget,
+        sunriseComplete: this.storyState.getFlag('sunrise_complete'),
+        showObjective: !this.storyState.getFlag('sunrise_complete'),
+      });
     }
 
     if (rawDt > 1e-5) {

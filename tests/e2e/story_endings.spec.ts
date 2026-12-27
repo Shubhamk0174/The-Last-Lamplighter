@@ -6,13 +6,15 @@ interface StoryDebugSnapshot {
   dialogueOpen: boolean;
   storyFlags: {
     lit_L5: boolean;
-    met_elian: boolean;
-    ending_chosen: 'none' | 'home' | 'rest';
+    met_hari: boolean;
+    soul_freed: boolean;
+    sunrise_complete: boolean;
+    ending_chosen: 'none' | 'dawn';
   };
   interactTarget: string | null;
 }
 
-test('completes Chapter 5 Lighthouse ending flow to both endings via debug chapter jump', async ({
+test('completes Chapter 5 Lighthouse farewell flow to the unified Dawn of Sagar Deep ending', async ({
   page,
 }) => {
   const consoleErrors: string[] = [];
@@ -28,7 +30,7 @@ test('completes Chapter 5 Lighthouse ending flow to both endings via debug chapt
   await page.click('#play-button');
   await expect(page.locator('#play-overlay')).toBeHidden();
 
-  // Open Debug Panel, jump to Chapter 5, and toggle L5 so Elian appears.
+  // Open Debug Panel, jump to Chapter 5, and toggle lit_L5 so Hari Dada appears.
   await page.keyboard.press('Backquote');
   await expect(page.locator('#debug-panel')).toBeVisible();
   await page.getByRole('button', { name: 'C5' }).click();
@@ -41,7 +43,7 @@ test('completes Chapter 5 Lighthouse ending flow to both endings via debug chapt
   await page.click('#pause-resume');
   await expect(page.locator('#pause-overlay')).toBeHidden();
 
-  // Walk slightly north toward Elian (-4.2, 12, -43.5) and trigger Ending A ("home").
+  // Walk north toward Hari Dada (-4.5, 12, -42.5) and trigger farewell dialogue.
   await page.keyboard.down('KeyW');
   await page.waitForFunction(
     () => window.__GAME_DEBUG__?.().interactTarget === 'npc-elian',
@@ -52,68 +54,28 @@ test('completes Chapter 5 Lighthouse ending flow to both endings via debug chapt
 
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(200);
-  for (let i = 0; i < 4; i += 1) {
+  // Advance 3 dialogue boxes (finish typing + next) until choice prompt appears
+  for (let i = 0; i < 6; i += 1) {
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(120);
   }
-  await page.keyboard.press('Digit1'); // "I knew you didn't leave me."
-  await page.waitForTimeout(120);
-  for (let i = 0; i < 4; i += 1) {
-    await page.keyboard.press('KeyE');
-    await page.waitForTimeout(120);
-  }
-  await page.keyboard.press('Digit1'); // "Come home with me."
-  await page.waitForTimeout(120);
+  await page.keyboard.press('Digit1'); // "I'll keep the lamps burning for every ship."
+  await page.waitForTimeout(150);
   for (let i = 0; i < 5; i += 1) {
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(120);
   }
 
-  await expect(page.locator('#ending-overlay')).toBeVisible({ timeout: 5_000 });
-  await expect(page.locator('#ending-title')).toHaveText('The Light Kept Home');
-  const homeSnap = await page.evaluate(() => window.__GAME_DEBUG__?.() as StoryDebugSnapshot);
-  expect(homeSnap.storyFlags.ending_chosen).toBe('home');
+  await expect(page.locator('#ending-overlay')).toBeVisible({ timeout: 22_000 });
+  await expect(page.locator('#ending-title')).toHaveText('Morning Returns');
+  const snap = await page.evaluate(() => window.__GAME_DEBUG__?.() as StoryDebugSnapshot);
+  expect(snap.storyFlags.met_hari).toBe(true);
+  expect(snap.storyFlags.soul_freed).toBe(true);
+  expect(snap.storyFlags.sunrise_complete).toBe(true);
+  expect(snap.storyFlags.ending_chosen).toBe('dawn');
 
-  // Return via Play Again, jump back to C5 + lit_L5, and reach Ending B ("rest").
   await page.click('#ending-play-again');
   await expect(page.locator('#ending-overlay')).toBeHidden();
-
-  await page.keyboard.press('Backquote');
-  await page.getByRole('button', { name: 'C5' }).click();
-  await page.locator('#debug-panel label', { hasText: 'lit_L5' }).locator('input').check();
-  await page.keyboard.press('Backquote');
-
-  await page.keyboard.down('KeyW');
-  await page.waitForFunction(
-    () => window.__GAME_DEBUG__?.().interactTarget === 'npc-elian',
-    null,
-    { timeout: 10_000 },
-  );
-  await page.keyboard.up('KeyW');
-
-  await page.keyboard.press('KeyE');
-  await page.waitForTimeout(200);
-  for (let i = 0; i < 4; i += 1) {
-    await page.keyboard.press('KeyE');
-    await page.waitForTimeout(120);
-  }
-  await page.keyboard.press('Digit2'); // "Why didn't you call for help?"
-  await page.waitForTimeout(120);
-  for (let i = 0; i < 4; i += 1) {
-    await page.keyboard.press('KeyE');
-    await page.waitForTimeout(120);
-  }
-  await page.keyboard.press('Digit2'); // "You can rest now."
-  await page.waitForTimeout(120);
-  for (let i = 0; i < 5; i += 1) {
-    await page.keyboard.press('KeyE');
-    await page.waitForTimeout(120);
-  }
-
-  await expect(page.locator('#ending-overlay')).toBeVisible({ timeout: 5_000 });
-  await expect(page.locator('#ending-title')).toHaveText('The Quiet Morning');
-  const restSnap = await page.evaluate(() => window.__GAME_DEBUG__?.() as StoryDebugSnapshot);
-  expect(restSnap.storyFlags.ending_chosen).toBe('rest');
 
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);

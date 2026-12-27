@@ -1,78 +1,112 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>The Last Lamplighter — Hollowmere Island</title>
+    <title>The Last Lamplighter</title>
+    <style>
+      html, body, #app { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #09121a; color: #efe4ce; }
+      .hidden { display: none !important; }
+      .loading-screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 44%, #162838 0%, #09121a 78%); z-index: 40; }
+    </style>
   </head>
   <body>
     <div id="app">
       <canvas id="game-canvas" aria-label="The Last Lamplighter 3D viewport"></canvas>
 
-      <div id="loading-overlay" class="overlay" role="status" aria-live="polite">
-        <div class="panel">
-          <h1>The Last Lamplighter</h1>
-          <p class="subtitle">Phase 2 · Hollowmere Island Greybox</p>
-          <p id="loading-status">Initializing physics &amp; renderer…</p>
-          <div class="spinner" aria-hidden="true"></div>
+      <div id="loading-overlay" class="loading-screen" role="status" aria-live="polite">
+        <div class="loading-mark">
+          <svg
+            class="loading-lighthouse"
+            viewBox="0 0 140 84"
+            width="140"
+            height="84"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="lh-beam-grad" x1="0%" y1="50%" x2="100%" y2="50%">
+                <stop offset="0%" stop-color="#ffd98a" stop-opacity="0.58" />
+                <stop offset="100%" stop-color="#ffd98a" stop-opacity="0" />
+              </linearGradient>
+              <linearGradient id="lh-beam-left" x1="100%" y1="50%" x2="0%" y2="50%">
+                <stop offset="0%" stop-color="#ffd98a" stop-opacity="0.58" />
+                <stop offset="100%" stop-color="#ffd98a" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+            <g class="lh-beams">
+              <polygon points="70,22 138,8 138,36" fill="url(#lh-beam-grad)" />
+              <polygon points="70,22 2,8 2,36" fill="url(#lh-beam-left)" />
+            </g>
+            <!-- Subtle coastal rock & sea horizon -->
+            <line x1="12" y1="74" x2="128" y2="74" stroke="rgba(228,236,236,0.22)" stroke-width="1" />
+            <path d="M40 74 Q54 63 70 63 Q86 63 100 74 Z" fill="#182a3a" />
+            <!-- Minimal 2D lighthouse tower -->
+            <polygon points="62,65 65,28 75,28 78,65" fill="#efe4ce" />
+            <polygon points="63.3,50 76.7,50 77.2,56 62.8,56" fill="#a8483c" />
+            <polygon points="64.2,37 75.8,37 76.2,43 63.8,43" fill="#a8483c" />
+            <!-- Gallery deck & glowing lantern room -->
+            <rect x="62" y="26" width="16" height="2.5" rx="0.5" fill="#2c3e4d" />
+            <rect x="65" y="18" width="10" height="8" rx="1" fill="#ffd984" class="lh-lamp-core" />
+            <path d="M63.5 18 Q70 9 76.5 18 Z" fill="#2c3e4d" />
+            <circle cx="70" cy="10.5" r="1.4" fill="#e8b04b" />
+            <!-- Tiny doorway -->
+            <path d="M68 65 L68 59 Q70 57 72 59 L72 65 Z" fill="#263847" />
+          </svg>
+          <div class="loading-title">The Last Lamplighter</div>
+          <div class="loading-bar" aria-hidden="true"><span></span></div>
+          <p id="loading-status" class="loading-sub">Sagar Deep</p>
         </div>
       </div>
 
-      <div id="play-overlay" class="overlay hidden" role="dialog" aria-modal="true">
-        <div class="panel">
-          <h1>The Last Lamplighter</h1>
-          <p class="subtitle">Hollowmere Island</p>
+      <div id="intro-overlay" class="intro-screen hidden" role="dialog" aria-modal="true" aria-label="Opening story">
+        <div class="intro-center">
+          <p class="intro-place">Sagar Deep</p>
+          <p id="intro-line" class="intro-line"></p>
+          <div id="intro-dots" class="intro-dots" aria-hidden="true"></div>
+        </div>
+        <div class="intro-hint">Click or press E</div>
+        <button id="intro-skip" class="intro-skip" type="button">Skip</button>
+      </div>
+
+      <div id="play-overlay" class="title-screen hidden" role="dialog" aria-modal="true">
+        <div class="title-scrim" aria-hidden="true"></div>
+        <div class="title-block">
+          <p class="title-place">Sagar Deep</p>
+          <h1 class="title-name">The Last Lamplighter</h1>
           <div class="title-actions">
-            <button id="continue-button" class="primary-btn hidden" type="button">Continue</button>
-            <button id="play-button" class="primary-btn" type="button">New Game</button>
+            <button id="continue-button" class="title-btn title-btn-primary hidden" type="button">
+              Continue
+            </button>
+            <button id="play-button" class="title-btn title-btn-primary" type="button">
+              New Game
+            </button>
           </div>
-          <div id="new-game-confirm" class="confirm-box hidden" role="alertdialog" aria-labelledby="confirm-msg">
-            <p id="confirm-msg">Start a new journey? Your saved progress will be replaced.</p>
+          <div
+            id="new-game-confirm"
+            class="confirm-strip hidden"
+            role="alertdialog"
+            aria-labelledby="confirm-msg"
+          >
+            <p id="confirm-msg">Replace your saved progress and start over?</p>
             <div class="confirm-actions">
-              <button id="confirm-new-yes" class="danger-btn" type="button">Start Fresh</button>
-              <button id="confirm-new-no" class="ghost-btn" type="button">Cancel</button>
+              <button id="confirm-new-yes" class="confirm-yes" type="button">Start over</button>
+              <button id="confirm-new-no" class="confirm-no" type="button">Keep save</button>
             </div>
           </div>
-          <a
-            href="./assets.html"
-            style="
-              display: inline-block;
-              margin-top: 12px;
-              padding: 8px 14px;
-              border-radius: 8px;
-              background: rgba(230, 168, 74, 0.14);
-              border: 1px solid rgba(230, 168, 74, 0.42);
-              color: #f4cb80;
-              text-decoration: none;
-              font-weight: 600;
-              font-size: 13px;
-            "
-            >Asset Studio →</a
-          >
-          <ul class="controls-list">
-            <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows — Move</li>
-            <li><kbd>Shift</kbd> — Run</li>
-            <li><kbd>Space</kbd> — Jump</li>
-            <li><kbd>Mouse</kbd> — Orbit camera</li>
-            <li><kbd>Scroll</kbd> — Zoom (2.5–6 m)</li>
-            <li><kbd>M</kbd> — Top-down map view</li>
-            <li><kbd>F</kbd> — Toggle free camera (fly &amp; inspect)</li>
-            <li><kbd>1</kbd>–<kbd>6</kbd> — Teleport to zone (debug)</li>
-            <li><kbd>`</kbd> — Toggle debug panel</li>
-            <li><kbd>Esc</kbd> — Release mouse</li>
-          </ul>
         </div>
+        <a href="./assets.html" class="title-studio-link">Asset Studio</a>
       </div>
 
       <div id="error-overlay" class="overlay hidden" role="alert">
-        <div class="panel error-panel">
-          <h1>WebGL2 Required</h1>
-          <p id="error-message">This game requires a browser and GPU driver with WebGL2 support.</p>
+        <div class="menu-sheet error-sheet">
+          <h1>WebGL2 required</h1>
+          <p id="error-message">Enable WebGL2 or hardware acceleration in your browser to run the game.</p>
         </div>
       </div>
 
       <div id="zone-banner" class="zone-banner hidden" aria-live="polite">
         <div id="zone-banner-title" class="zone-banner-title"></div>
+        <div class="zone-banner-rule" aria-hidden="true"></div>
         <div id="zone-banner-subtitle" class="zone-banner-subtitle"></div>
       </div>
 
@@ -82,16 +116,13 @@
 
       <div id="hud-hint" class="hud-hint hidden">
         <span><kbd>E</kbd> Interact</span>
-        <span><kbd>F</kbd> Free Cam</span>
         <span><kbd>M</kbd> Map</span>
-        <span><kbd>1</kbd>–<kbd>6</kbd> Zones</span>
-        <span><kbd>`</kbd> Debug</span>
         <span><kbd>Esc</kbd> Pause</span>
       </div>
 
       <div id="objective-hud" class="objective-hud hidden" aria-live="polite">
-        <span class="objective-dot" aria-hidden="true"></span>
-        <span id="objective-text">Speak with Bram on the dock</span>
+        <div id="chapter-badge" class="chapter-badge">The Darkened Harbour</div>
+        <div id="objective-text" class="objective-text">Speak with Govind Kaka on the dock</div>
       </div>
 
       <div id="interact-prompt" class="interact-prompt hidden" aria-live="polite">
@@ -99,13 +130,19 @@
         <span id="interact-label">Talk</span>
       </div>
 
-      <div id="dialogue-box" class="dialogue-overlay hidden" role="dialog" aria-modal="false" aria-live="polite">
+      <div
+        id="dialogue-box"
+        class="dialogue-overlay hidden"
+        role="dialog"
+        aria-modal="false"
+        aria-live="polite"
+      >
         <div class="dlg-frame">
           <div class="dlg-corner dlg-tl" aria-hidden="true"></div>
           <div class="dlg-corner dlg-tr" aria-hidden="true"></div>
           <div class="dlg-corner dlg-bl" aria-hidden="true"></div>
           <div class="dlg-corner dlg-br" aria-hidden="true"></div>
-          <div id="dlg-medallion" class="dlg-medallion" aria-hidden="true">B</div>
+          <div id="dlg-medallion" class="dlg-medallion" aria-hidden="true">G</div>
           <div class="dlg-parchment">
             <div class="dlg-header">
               <span id="dlg-speaker" class="dlg-speaker">Speaker</span>
@@ -122,60 +159,59 @@
         </div>
       </div>
 
-      <div id="memory-overlay" class="memory-overlay hidden" role="dialog" aria-modal="true" aria-live="polite">
-        <div class="memory-card">
-          <div id="memory-title" class="memory-title">Memory</div>
-          <div id="memory-figure" class="memory-figure"></div>
-          <p id="memory-line" class="memory-line"></p>
-          <p id="memory-closing" class="memory-closing hidden"></p>
-          <div class="memory-hint">Press <kbd>E</kbd> or Click to continue</div>
-        </div>
-      </div>
-
-      <div id="ending-overlay" class="memory-overlay hidden" role="dialog" aria-modal="true" aria-live="polite">
-        <div class="ending-card">
-          <div id="ending-badge" class="memory-title">Ending</div>
-          <h2 id="ending-title" class="ending-title"></h2>
+      <div
+        id="ending-overlay"
+        class="ending-banner-overlay hidden"
+        role="dialog"
+        aria-modal="false"
+        aria-live="polite"
+      >
+        <div class="ending-toast">
+          <div id="ending-badge" class="ending-kicker">Dawn at Sagar Deep</div>
+          <h2 id="ending-title" class="ending-title">Morning Returns</h2>
           <p id="ending-body" class="ending-body"></p>
           <p id="ending-epilogue" class="ending-epilogue"></p>
           <div class="ending-actions">
-            <button id="ending-free-roam" class="ghost-btn" type="button">Return to Island</button>
-            <button id="ending-play-again" class="primary-btn" type="button">Play Again</button>
+            <button id="ending-free-roam" class="ending-link" type="button">Keep exploring</button>
+            <button id="ending-play-again" class="ending-link ending-link-accent" type="button">
+              Play again
+            </button>
           </div>
         </div>
       </div>
 
       <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Pause menu">
-        <div class="panel pause-panel">
-          <h1>Paused</h1>
-          <p class="subtitle">Hollowmere Island</p>
+        <div class="menu-sheet pause-sheet">
+          <h1 class="menu-title">Paused</h1>
           <div class="pause-settings">
             <label class="pause-row">
-              <span>Mouse Sensitivity</span>
+              <span>Mouse sensitivity</span>
               <input id="pause-sensitivity" type="range" min="0.0008" max="0.006" step="0.0002" value="0.0024" />
             </label>
             <label class="pause-row pause-check">
-              <span>Invert Camera Y</span>
+              <span>Invert camera Y</span>
               <input id="pause-invert-y" type="checkbox" />
             </label>
             <label class="pause-row">
               <span>Volume</span>
-              <input id="pause-volume" type="range" min="0" max="1" step="0.05" value="0.5" />
+              <input id="pause-volume" type="range" min="0" max="1" step="0.05" value="0.25" />
             </label>
             <label class="pause-row">
-              <span>Dialogue Text Speed</span>
+              <span>Text speed</span>
               <input id="pause-text-speed" type="range" min="18" max="120" step="6" value="46" />
             </label>
           </div>
           <div class="pause-actions">
-            <button id="pause-resume" class="primary-btn" type="button">Resume</button>
-            <button id="pause-checkpoint" class="ghost-btn" type="button">Restart from Checkpoint</button>
+            <button id="pause-resume" class="title-btn title-btn-primary" type="button">Resume</button>
+            <button id="pause-checkpoint" class="title-btn title-btn-quiet" type="button">
+              Return to checkpoint
+            </button>
           </div>
-          <ul class="controls-list">
-            <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows — Move · <kbd>Shift</kbd> Run · <kbd>Space</kbd> Jump</li>
-            <li><kbd>E</kbd> — Interact / Advance dialogue · <kbd>M</kbd> Map · <kbd>F</kbd> Free Cam</li>
-            <li><kbd>Mouse</kbd> — Orbit camera · <kbd>Scroll</kbd> Zoom · <kbd>`</kbd> Debug</li>
-          </ul>
+          <dl class="pause-controls">
+            <div><dt>Move</dt><dd>WASD or Arrows, Shift to run, Space to jump</dd></div>
+            <div><dt>Camera</dt><dd>Mouse to look, Scroll to zoom</dd></div>
+            <div><dt>Explore</dt><dd>E to interact, M for map</dd></div>
+          </dl>
         </div>
       </div>
 

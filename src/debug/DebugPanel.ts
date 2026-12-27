@@ -43,6 +43,7 @@ export interface DebugPanelCallbacks {
   onToggleFlag: (flag: StoryFlagKey, value: boolean) => void;
   onSolveCurrentPuzzle: () => void;
   onResetSave: () => void;
+  onSetAtmosphere: (progress: number | null) => void;
 }
 
 interface SliderSpec {
@@ -78,6 +79,8 @@ export class DebugPanel {
   private freeCamBtn: HTMLButtonElement | null = null;
   private switchWorldBtn: HTMLButtonElement | null = null;
   private timerToggleBtn: HTMLButtonElement | null = null;
+  private atmoSlider: HTMLInputElement | null = null;
+  private atmoReadout: HTMLElement | null = null;
   private readonly lampCheckboxes = new Map<LampId, HTMLInputElement>();
   private readonly flagCheckboxes = new Map<StoryFlagKey, HTMLInputElement>();
   private lastUiRefreshMs = 0;
@@ -347,6 +350,64 @@ export class DebugPanel {
       }),
     );
     storySection.appendChild(puzzleRow);
+
+    // Phase 3: Atmosphere override slider & presets (Night -> Twilight -> Sunrise)
+    const atmoLabel = document.createElement('div');
+    atmoLabel.className = 'debug-section-title';
+    atmoLabel.style.marginTop = '8px';
+    atmoLabel.textContent = 'Atmosphere (Night → Sunrise)';
+    storySection.appendChild(atmoLabel);
+
+    const atmoRow = document.createElement('div');
+    atmoRow.className = 'debug-slider-row';
+    const atmoInput = document.createElement('input');
+    atmoInput.type = 'range';
+    atmoInput.min = '0';
+    atmoInput.max = '1';
+    atmoInput.step = '0.01';
+    atmoInput.value = '0';
+    const atmoOut = document.createElement('span');
+    atmoOut.className = 'debug-value';
+    atmoOut.textContent = 'Auto';
+    const onAtmoInput = (): void => {
+      const val = Number(atmoInput.value);
+      atmoOut.textContent = `${Math.round(val * 100)}%`;
+      this.callbacks.onSetAtmosphere(val);
+    };
+    atmoInput.addEventListener('input', onAtmoInput);
+    this.disposers.push(() => {
+      atmoInput.removeEventListener('input', onAtmoInput);
+    });
+    atmoRow.append(atmoInput, atmoOut);
+    this.atmoSlider = atmoInput;
+    this.atmoReadout = atmoOut;
+    storySection.appendChild(atmoRow);
+
+    const atmoPresetRow = document.createElement('div');
+    atmoPresetRow.className = 'debug-btn-row';
+    const presets: [string, number | null][] = [
+      ['Auto', null],
+      ['Night', 0.0],
+      ['L2', 0.4],
+      ['Twil', 0.8],
+      ['Sun', 1.0],
+    ];
+    for (const [label, val] of presets) {
+      atmoPresetRow.appendChild(
+        this.createActionButton(label, () => {
+          if (this.atmoSlider && this.atmoReadout) {
+            if (val === null) {
+              this.atmoReadout.textContent = 'Auto';
+            } else {
+              this.atmoSlider.value = String(val);
+              this.atmoReadout.textContent = `${Math.round(val * 100)}%`;
+            }
+          }
+          this.callbacks.onSetAtmosphere(val);
+        }),
+      );
+    }
+    storySection.appendChild(atmoPresetRow);
 
     const flagGrid = document.createElement('div');
     flagGrid.className = 'debug-flag-grid';

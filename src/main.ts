@@ -1,5 +1,7 @@
 import './styles.css';
 import { Game } from './core/Game';
+import { SaveSystem } from './core/SaveSystem';
+import { IntroPrologue } from './story/IntroPrologue';
 
 function isWebGL2Available(canvas: HTMLCanvasElement): boolean {
   try {
@@ -27,6 +29,10 @@ async function bootstrap(): Promise<void> {
   const canvas = getRequiredElement('game-canvas') as HTMLCanvasElement;
   const loadingOverlay = getRequiredElement('loading-overlay');
   const loadingStatus = getRequiredElement('loading-status');
+  const introOverlay = getRequiredElement('intro-overlay');
+  const introLine = getRequiredElement('intro-line');
+  const introDots = getRequiredElement('intro-dots');
+  const introSkip = getRequiredElement('intro-skip') as HTMLButtonElement;
   const playOverlay = getRequiredElement('play-overlay');
   const continueButton = getRequiredElement('continue-button') as HTMLButtonElement;
   const playButton = getRequiredElement('play-button') as HTMLButtonElement;
@@ -43,6 +49,7 @@ async function bootstrap(): Promise<void> {
   const zoneBannerSubtitle = getRequiredElement('zone-banner-subtitle');
   const respawnFade = getRequiredElement('respawn-fade');
   const objectiveHud = getRequiredElement('objective-hud');
+  const chapterBadge = getRequiredElement('chapter-badge');
   const objectiveText = getRequiredElement('objective-text');
   const interactPrompt = getRequiredElement('interact-prompt');
   const interactLabel = getRequiredElement('interact-label');
@@ -53,11 +60,6 @@ async function bootstrap(): Promise<void> {
   const dlgText = getRequiredElement('dlg-text');
   const dlgChoices = getRequiredElement('dlg-choices');
   const dlgContinue = getRequiredElement('dlg-continue');
-  const memoryOverlay = getRequiredElement('memory-overlay');
-  const memoryTitle = getRequiredElement('memory-title');
-  const memoryFigure = getRequiredElement('memory-figure');
-  const memoryLine = getRequiredElement('memory-line');
-  const memoryClosing = getRequiredElement('memory-closing');
   const endingOverlay = getRequiredElement('ending-overlay');
   const endingBadge = getRequiredElement('ending-badge');
   const endingTitle = getRequiredElement('ending-title');
@@ -88,7 +90,7 @@ async function bootstrap(): Promise<void> {
   }
 
   try {
-    loadingStatus.textContent = 'Loading Rapier physics & building Hollowmere Island…';
+    loadingStatus.textContent = 'Sagar Deep';
     const game = await Game.create(
       {
         canvas,
@@ -106,6 +108,7 @@ async function bootstrap(): Promise<void> {
         zoneBannerSubtitle,
         respawnFade,
         objectiveHud,
+        chapterBadge,
         objectiveText,
         interactPrompt,
         interactLabel,
@@ -117,13 +120,6 @@ async function bootstrap(): Promise<void> {
           text: dlgText,
           choices: dlgChoices,
           continueHint: dlgContinue,
-        },
-        memory: {
-          root: memoryOverlay,
-          title: memoryTitle,
-          figure: memoryFigure,
-          line: memoryLine,
-          closing: memoryClosing,
         },
         ending: {
           root: endingOverlay,
@@ -152,8 +148,23 @@ async function bootstrap(): Promise<void> {
     };
     window.addEventListener('beforeunload', cleanup, { once: true });
 
-    loadingOverlay.classList.add('hidden');
+    const isReturningPlayer = new SaveSystem().hasSave();
     game.start();
+    if (!isReturningPlayer) {
+      // First-time players see the opening story before the Start Game screen.
+      playOverlay.classList.add('hidden');
+    }
+    // Fade loading screen cleanly first; returning players go straight to Continue / New Game.
+    loadingOverlay.classList.add('fade-out');
+    window.setTimeout(() => {
+      loadingOverlay.classList.add('hidden');
+      if (!isReturningPlayer) {
+        const intro = new IntroPrologue(introOverlay, introLine, introDots, introSkip);
+        intro.play(() => {
+          playOverlay.classList.remove('hidden');
+        });
+      }
+    }, 560);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     showError(`Failed to initialize game: ${message}`);

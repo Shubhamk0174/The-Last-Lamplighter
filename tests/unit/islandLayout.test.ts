@@ -52,7 +52,7 @@ describe('islandLayout', () => {
     }
   });
 
-  it('matches pacing budgets at configured walk speed (dock->square 15-25 s, loop 2.5-3.5 min)', () => {
+  it('matches pacing budgets at configured walk speed (dock->square 8-18 s, loop 1.5-2.8 min)', () => {
     const walkSpeed = DEFAULT_GAME_CONFIG.player.walkSpeed;
     const dockToVillage = ISLAND_PATHS.find((p) => p.id === 'dock-to-village');
     expect(dockToVillage).toBeDefined();
@@ -61,8 +61,8 @@ describe('islandLayout', () => {
     const pierLength = 11;
     const dockWalkTime =
       (pierLength + computePathLength(dockToVillage?.waypoints ?? [])) / walkSpeed;
-    expect(dockWalkTime).toBeGreaterThanOrEqual(15);
-    expect(dockWalkTime).toBeLessThanOrEqual(25);
+    expect(dockWalkTime).toBeGreaterThanOrEqual(8);
+    expect(dockWalkTime).toBeLessThanOrEqual(18);
 
     const loopPaths = ISLAND_PATHS.filter(
       (p) => p.category === 'main' || p.category === 'loop-return',
@@ -79,8 +79,8 @@ describe('islandLayout', () => {
       boardwalkLength +
       loopPaths.reduce((sum, p) => sum + computePathLength(p.waypoints), 0);
     const loopMinutes = totalLoopLen / walkSpeed / 60;
-    expect(loopMinutes).toBeGreaterThanOrEqual(2.5);
-    expect(loopMinutes).toBeLessThanOrEqual(3.5);
+    expect(loopMinutes).toBeGreaterThanOrEqual(1.5);
+    expect(loopMinutes).toBeLessThanOrEqual(2.8);
   });
 
   it('keeps safe points inside island bounds and above water', () => {

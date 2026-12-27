@@ -1,445 +1,519 @@
 {
   "entryPoints": [
-    "dlg_bram_dock_intro",
-    "dlg_bram_dock_reminder",
-    "dlg_bram_dock_after_L1",
-    "dlg_bram_dock_after_L3",
-    "dlg_bram_dock_after_L5",
-    "dlg_nila_square_intro",
-    "dlg_nila_reminder_pole",
-    "dlg_nila_reminder_L1",
-    "dlg_nila_after_L1",
-    "dlg_nila_after_L2",
-    "dlg_nila_after_L4",
+    "dlg_govind_dock_intro",
+    "dlg_govind_dock_reminder",
+    "dlg_harbour_notice",
+    "dlg_govind_dock_after_L1",
+    "dlg_govind_dock_after_L3",
+    "dlg_govind_dock_after_sunrise",
+    "dlg_kavita_square_intro",
+    "dlg_kavita_reminder_pole",
+    "dlg_kavita_reminder_ember",
+    "dlg_kavita_reminder_L1",
+    "dlg_kavita_after_L1",
+    "dlg_kavita_after_L2",
+    "dlg_kavita_after_L4",
+    "dlg_kavita_after_sunrise",
     "dlg_pole_pickup",
-    "dlg_lamp_L1_need_pole",
+    "dlg_ember_pickup",
+    "dlg_lamp_L1_need_items",
     "dlg_lamp_L1_lit",
-    "dlg_pip_orchard_intro",
-    "dlg_pip_after_L2",
-    "dlg_pip_marsh_intro",
-    "dlg_crank_missing",
+    "dlg_Karan_orchard_intro",
+    "dlg_Karan_reminder",
+    "dlg_Karan_after_L2",
+    "dlg_Karan_after_sunrise",
     "dlg_crank_found",
+    "dlg_oil_found",
+    "dlg_crank_missing",
     "dlg_crank_hint",
     "dlg_windmill_turned",
-    "dlg_marsh_stone_wrong",
-    "dlg_marsh_hint",
-    "dlg_chapel_mirror_hint",
-    "dlg_chapel_inscription",
     "dlg_lamp_L2_need_windmill",
     "dlg_lamp_L2_lit",
+    "dlg_Karan_marsh_intro",
+    "dlg_marsh_stone_wrong",
+    "dlg_marsh_hint",
+    "dlg_marsh_log_page",
+    "dlg_marsh_wick_found",
+    "dlg_lamp_L3_need_wick",
     "dlg_lamp_L3_lit",
+    "dlg_chapel_inscription",
+    "dlg_chapel_logbook",
+    "dlg_chapel_mirror_hint",
     "dlg_lamp_L4_need_mirrors",
     "dlg_lamp_L4_lit",
+    "dlg_L5_need_valve",
+    "dlg_L5_valve_turned",
     "dlg_lamp_L5_lit",
-    "dlg_elian_lighthouse_intro",
-    "ending_bring_home",
-    "ending_let_rest"
+    "dlg_hari_farewell"
   ],
   "nodes": {
-    "dlg_bram_dock_intro": {
-      "speaker": "Bram",
-      "speakerRole": "Ferryman",
-      "portraitColor": "#5c7d96",
-      "text": "The morning ferry won't run past the buoy. Tide's fine, it's the white stuff sitting low on the square.",
-      "setFlags": { "met_bram": true, "gate_B2_open": true },
-      "next": "dlg_bram_dock_intro_2"
+    "dlg_govind_dock_intro": {
+      "speaker": "Govind Kaka",
+      "speakerRole": "Boatman",
+      "portraitColor": "#6286a6",
+      "text": "Good thing you made it, Meera. I can't take the ferry past the buoy in fog like this.",
+      "setFlags": { "met_govind": true, "gate_B2_open": true },
+      "next": "dlg_govind_dock_intro_2"
     },
-    "dlg_bram_dock_intro_2": {
-      "speaker": "Bram",
-      "speakerRole": "Ferryman",
-      "portraitColor": "#5c7d96",
-      "text": "It took the bell tower's name right out of my head yesterday. Walk up the lane when you're ready, Mira.",
+    "dlg_govind_dock_intro_2": {
+      "speaker": "Govind Kaka",
+      "speakerRole": "Boatman",
+      "portraitColor": "#6286a6",
+      "text": "The tower has been dark four nights now. Go up to the square. Kavita Didi knows where Hari Dada kept his pole.",
       "choices": [
-        { "label": "Have you seen Grandfather?", "next": "dlg_bram_dock_elian" },
-        { "label": "I'll check the square.", "next": null }
+        { "label": "What happened to Hari Dada?", "next": "dlg_govind_dock_hari" },
+        { "label": "I'll head up now.", "next": null }
       ]
     },
-    "dlg_bram_dock_elian": {
-      "speaker": "Bram",
-      "speakerRole": "Ferryman",
-      "portraitColor": "#5c7d96",
-      "text": "Elian left his coat on the bollard three winters back. Still smells like lamp oil and salt.",
-      "next": "dlg_bram_dock_elian_2"
+    "dlg_govind_dock_hari": {
+      "speaker": "Govind Kaka",
+      "speakerRole": "Boatman",
+      "portraitColor": "#6286a6",
+      "text": "He stayed on after his time, tending the glass up there. The five village lamps kept his strength up.",
+      "next": "dlg_govind_dock_hari_2"
     },
-    "dlg_bram_dock_elian_2": {
-      "speaker": "Bram",
-      "speakerRole": "Ferryman",
-      "portraitColor": "#5c7d96",
-      "text": "Nila's been keeping the square gate clear for you. Go see her."
+    "dlg_govind_dock_hari_2": {
+      "speaker": "Govind Kaka",
+      "speakerRole": "Boatman",
+      "portraitColor": "#6286a6",
+      "text": "When every lamp went out, the harbour stayed stuck at night. Talk to Kavita Didi past the gate."
     },
-    "dlg_bram_dock_reminder": {
-      "speaker": "Bram",
-      "speakerRole": "Ferryman",
-      "portraitColor": "#5c7d96",
-      "text": "Look for the warm moth ahead of you. It always knew Elian's rounds.",
-      "next": "dlg_bram_dock_reminder_2"
+    "dlg_govind_dock_reminder": {
+      "speaker": "Govind Kaka",
+      "speakerRole": "Boatman",
+      "portraitColor": "#6286a6",
+      "text": "Follow Jugnu ahead of you. That moth still remembers Hari Dada's evening rounds.",
+      "next": "dlg_govind_dock_reminder_2"
     },
-    "dlg_bram_dock_reminder_2": {
-      "speaker": "Bram",
-      "speakerRole": "Ferryman",
-      "portraitColor": "#5c7d96",
-      "text": "Up the pier road to the square, Mira."
+    "dlg_govind_dock_reminder_2": {
+      "speaker": "Govind Kaka",
+      "speakerRole": "Boatman",
+      "portraitColor": "#6286a6",
+      "text": "Take the lane straight up to the village square."
     },
-    "dlg_bram_dock_after_L1": {
-      "speaker": "Bram",
-      "speakerRole": "Ferryman",
-      "portraitColor": "#5c7d96",
-      "text": "That amber glow reached all the way to the hull. I just remembered the name of my own boat.",
-      "next": "dlg_bram_dock_after_L1_2"
+    "dlg_harbour_notice": {
+      "speaker": "Harbour Buoy",
+      "speakerRole": "",
+      "portraitColor": "#8d9aa4",
+      "text": "Dry salt coats the cold brass. The wick inside won't hold a match in this damp chill."
     },
-    "dlg_bram_dock_after_L1_2": {
-      "speaker": "Bram",
-      "speakerRole": "Ferryman",
-      "portraitColor": "#5c7d96",
-      "text": "She's the Little Wren. Good work, kid."
+    "dlg_govind_dock_after_L1": {
+      "speaker": "Govind Kaka",
+      "speakerRole": "Boatman",
+      "portraitColor": "#6286a6",
+      "text": "That light reached right down to my oars. First time in days I can see the real colour of the sea.",
+      "next": "dlg_govind_dock_after_L1_2"
     },
-    "dlg_bram_dock_after_L3": {
-      "speaker": "Bram",
-      "speakerRole": "Ferryman",
-      "portraitColor": "#5c7d96",
-      "text": "Fog's thinner over the harbor stones tonight. I heard a church bell nobody rang in years."
+    "dlg_govind_dock_after_L1_2": {
+      "speaker": "Govind Kaka",
+      "speakerRole": "Boatman",
+      "portraitColor": "#6286a6",
+      "text": "Keep climbing when you're ready. A cargo boat is still stuck outside the reef."
     },
-    "dlg_bram_dock_after_L5": {
-      "speaker": "Bram",
-      "speakerRole": "Ferryman",
-      "portraitColor": "#5c7d96",
-      "text": "Every lamp on the ridge is burning clean. Come winter or tide, Hollowmere remembers its way home."
+    "dlg_govind_dock_after_L3": {
+      "speaker": "Govind Kaka",
+      "speakerRole": "Boatman",
+      "portraitColor": "#6286a6",
+      "text": "You can see the threads reaching the tower from down here now. The fog is finally breaking."
     },
-
-    "dlg_nila_square_intro": {
-      "speaker": "Nila",
+    "dlg_govind_dock_after_sunrise": {
+      "speaker": "Govind Kaka",
+      "speakerRole": "Boatman",
+      "portraitColor": "#6286a6",
+      "text": "Look at that sun. The cargo boat cleared the buoy and dropped anchor right inside the cove.",
+      "next": "dlg_govind_dock_after_sunrise_2"
+    },
+    "dlg_govind_dock_after_sunrise_2": {
+      "speaker": "Govind Kaka",
+      "speakerRole": "Boatman",
+      "portraitColor": "#6286a6",
+      "text": "Hari Dada can rest easy now. Good work, beta."
+    },
+    "dlg_kavita_square_intro": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "Mira. Thank goodness you came up before the chill thickened.",
-      "setFlags": { "met_nila": true, "gate_B2_open": true },
-      "next": "dlg_nila_square_intro_2"
+      "portraitColor": "#c97455",
+      "text": "Meera. Glad you came before the damp froze the shutters shut.",
+      "setFlags": { "met_kavita": true, "gate_B2_open": true },
+      "next": "dlg_kavita_square_intro_2"
     },
-    "dlg_nila_square_intro_2": {
-      "speaker": "Nila",
+    "dlg_kavita_square_intro_2": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "Bread still rises in my oven, though I can't recall who taught me the starter.",
-      "next": "dlg_nila_square_intro_3"
+      "portraitColor": "#c97455",
+      "text": "The old lamps feed the tower up top. Once they died, morning just stopped coming.",
+      "next": "dlg_kavita_square_intro_3"
     },
-    "dlg_nila_square_intro_3": {
-      "speaker": "Nila",
+    "dlg_kavita_square_intro_3": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "Whatever the fog sits on, it gently steals. Your grandfather's old pole is resting by the well.",
+      "portraitColor": "#c97455",
+      "text": "Take Hari Dada's pole by the well, grab a coal from my oven, and try lighting Aangan Lamp.",
       "choices": [
-        { "label": "I'll light the square lamp.", "next": "dlg_nila_take_pole_hint" },
-        { "label": "Does it hurt, forgetting?", "next": "dlg_nila_forget_feel" }
+        { "label": "I'll get Aangan Lamp going.", "next": "dlg_kavita_task_hint" },
+        { "label": "Is Hari Dada still up in the tower?", "next": "dlg_kavita_hari_worry" }
       ]
     },
-    "dlg_nila_take_pole_hint": {
-      "speaker": "Nila",
+    "dlg_kavita_task_hint": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "Fetch the pole by the well, then bring it to the bell lamp. One spark might wake the square."
+      "portraitColor": "#c97455",
+      "text": "Pole's leaning on the stone well. Oven flask is right beside the bakery corner."
     },
-    "dlg_nila_forget_feel": {
-      "speaker": "Nila",
+    "dlg_kavita_hari_worry": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "No. It's worse — it feels like an empty shelf where you know a cup should be.",
-      "next": "dlg_nila_forget_feel_2"
+      "portraitColor": "#c97455",
+      "text": "I hope so, beta. Nobody's heard a bell from up there since the sea mist rolled in.",
+      "next": "dlg_kavita_hari_worry_2"
     },
-    "dlg_nila_forget_feel_2": {
-      "speaker": "Nila",
+    "dlg_kavita_hari_worry_2": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "Fetch the lamp pole by the well. Let's put one cup back."
+      "portraitColor": "#c97455",
+      "text": "Start with Aangan Lamp here in the square. Let's send some heat back up the hill."
     },
-    "dlg_nila_reminder_pole": {
-      "speaker": "Nila",
+    "dlg_kavita_reminder_pole": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "Elian's lamp pole is leaning against the stone well behind me. Go take it."
+      "portraitColor": "#c97455",
+      "text": "Hari Dada's brass pole is still leaning against the well."
     },
-    "dlg_nila_reminder_L1": {
-      "speaker": "Nila",
+    "dlg_kavita_reminder_ember": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "It suits your hands. Touch the flame to the big bell lamp across the square."
+      "portraitColor": "#c97455",
+      "text": "There's a live ember in the brick oven flask beside my stall."
     },
-    "dlg_nila_after_L1": {
-      "speaker": "Nila",
+    "dlg_kavita_reminder_L1": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "Lemon peel and cardamom! That's what goes in my grandmother's dough.",
-      "next": "dlg_nila_after_L1_2"
+      "portraitColor": "#c97455",
+      "text": "You've got the pole and the ember. Light Aangan Lamp across the flagstones."
     },
-    "dlg_nila_after_L1_2": {
-      "speaker": "Nila",
+    "dlg_kavita_after_L1": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "The orchard gate just cleared to the west. The windmill's been silent too long."
+      "portraitColor": "#c97455",
+      "text": "The window shutters lit straight back up. Forgot how decent this square looks with real light on it.",
+      "next": "dlg_kavita_after_L1_2"
     },
-    "dlg_nila_after_L2": {
-      "speaker": "Nila",
+    "dlg_kavita_after_L1_2": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "I smelled apples all the way from the oven steps. The marsh fog is next."
+      "portraitColor": "#c97455",
+      "text": "The west gate opened too. Karan went to check on the orchard windmill."
     },
-    "dlg_nila_after_L4": {
-      "speaker": "Nila",
+    "dlg_kavita_after_L2": {
+      "speaker": "Kavita Didi",
       "speakerRole": "Baker",
-      "portraitColor": "#b87453",
-      "text": "The cliff path glows faintly from here. Careful on the climb up to the lantern room."
+      "portraitColor": "#c97455",
+      "text": "Smell those apples on the wind? Only the marsh lake and chapel left before the hill."
     },
-
+    "dlg_kavita_after_L4": {
+      "speaker": "Kavita Didi",
+      "speakerRole": "Baker",
+      "portraitColor": "#c97455",
+      "text": "The horizon's turning purple already. Climb up to Usha Lamp when you're ready."
+    },
+    "dlg_kavita_after_sunrise": {
+      "speaker": "Kavita Didi",
+      "speakerRole": "Baker",
+      "portraitColor": "#c97455",
+      "text": "Morning sun on the tiles again. I'm pulling a fresh batch of cardamom buns for the whole harbour.",
+      "next": "dlg_kavita_after_sunrise_2"
+    },
+    "dlg_kavita_after_sunrise_2": {
+      "speaker": "Kavita Didi",
+      "speakerRole": "Baker",
+      "portraitColor": "#c97455",
+      "text": "Thank you for bringing Sagar Deep back to daylight, Meera."
+    },
     "dlg_pole_pickup": {
-      "speaker": "Narrator",
-      "speakerRole": "Item",
-      "portraitColor": "#c99742",
-      "text": "The ash handle is worn smooth where two hands used to rest. The small brass cage still holds a steady ember.",
+      "speaker": "Lamp Pole",
+      "speakerRole": "",
+      "portraitColor": "#e3b659",
+      "text": "Worn smooth right where a keeper's grip sits. A small pilot spark is still alive inside the brass cage.",
       "setFlags": { "has_lamp_pole": true }
     },
-    "dlg_lamp_L1_need_pole": {
-      "speaker": "Narrator",
-      "speakerRole": "Village Bell Lamp",
-      "portraitColor": "#7f8c94",
-      "text": "The wick is cold and out of reach. You'll need Elian's lamp pole by the well."
+    "dlg_ember_pickup": {
+      "speaker": "Hearth Ember",
+      "speakerRole": "",
+      "portraitColor": "#e3b659",
+      "text": "You tuck a hot oven coal into the brass flask. Warm right through your palms.",
+      "setFlags": { "has_hearth_ember": true }
+    },
+    "dlg_lamp_L1_need_items": {
+      "speaker": "Aangan Lamp",
+      "speakerRole": "",
+      "portraitColor": "#d9a459",
+      "text": "Cold and empty. You need Hari Dada's pole from the well and a live ember from Kavita Didi's oven."
     },
     "dlg_lamp_L1_lit": {
-      "speaker": "Elian (Memory)",
-      "speakerRole": "Voice in the flame",
-      "portraitColor": "#e3b35c",
-      "text": "Keep the wick trimmed low in a harbor wind, Mira. Too bright blinds your feet, too dim lets the dark lean close.",
-      "setFlags": { "lit_L1": true, "seen_mem_1": true },
-      "next": "dlg_lamp_L1_lit_2"
+      "speaker": "Aangan Lamp",
+      "speakerRole": "",
+      "portraitColor": "#f4c362",
+      "text": "The flame catches cleanly. Cottage windows glow awake across the square, and a thin ribbon of light arcs towards the lighthouse.",
+      "setFlags": { "lit_L1": true, "seen_mem_1": true }
     },
-    "dlg_lamp_L1_lit_2": {
-      "speaker": "Narrator",
-      "speakerRole": "Memory",
-      "portraitColor": "#e3b35c",
-      "text": "You remember the weight of his coat on your shoulders. Westward, the orchard fog parts."
+    "dlg_Karan_orchard_intro": {
+      "speaker": "Karan",
+      "speakerRole": "Orchard hand",
+      "portraitColor": "#6ea266",
+      "text": "Glad the gate gave way. The mist froze those windmill sails stiff three days back.",
+      "setFlags": { "met_Karan": true },
+      "next": "dlg_Karan_orchard_intro_2"
     },
-
-    "dlg_pip_orchard_intro": {
-      "speaker": "Pip",
-      "speakerRole": "Village Boy",
-      "portraitColor": "#729e65",
-      "text": "Hi! I'm… wait. I brought apples for my mom, I think.",
-      "setFlags": { "met_pip": true },
-      "next": "dlg_pip_orchard_intro_2"
-    },
-    "dlg_pip_orchard_intro_2": {
-      "speaker": "Pip",
-      "speakerRole": "Village Boy",
-      "portraitColor": "#729e65",
-      "text": "Every time the wind stops, another word slips out of my pocket.",
+    "dlg_Karan_orchard_intro_2": {
+      "speaker": "Karan",
+      "speakerRole": "Orchard hand",
+      "portraitColor": "#6ea266",
+      "text": "Bagicha Lamp won't hold a flame inside soup like this. Spare crank's on the apple crate past the shed, and gear oil is beside the wall.",
       "choices": [
-        { "label": "What's your name?", "next": "dlg_pip_name_lost" },
-        { "label": "I'll get the mill turning.", "next": "dlg_pip_encouraged" }
+        { "label": "I'll get the sails turning.", "next": "dlg_Karan_help_reply" },
+        { "label": "Where did all this fog start?", "next": "dlg_Karan_mist_clue" }
       ]
     },
-    "dlg_pip_name_lost": {
-      "speaker": "Pip",
-      "speakerRole": "Village Boy",
-      "portraitColor": "#729e65",
-      "text": "Starts with a sound like a pebble in water. Maybe a raindrop.",
-      "next": "dlg_pip_name_lost_2"
+    "dlg_Karan_help_reply": {
+      "speaker": "Karan",
+      "speakerRole": "Orchard hand",
+      "portraitColor": "#6ea266",
+      "text": "Get the handle and oil first, then give the crank on the rise a good push."
     },
-    "dlg_pip_name_lost_2": {
-      "speaker": "Pip",
-      "speakerRole": "Village Boy",
-      "portraitColor": "#729e65",
-      "text": "I wrote it on a crate by the shed, before the fog came down."
+    "dlg_Karan_mist_clue": {
+      "speaker": "Karan",
+      "speakerRole": "Orchard hand",
+      "portraitColor": "#6ea266",
+      "text": "Came creeping off the marsh lake three nights ago. Put out every lantern in the trees like wet rag.",
+      "next": "dlg_Karan_mist_clue_2"
     },
-    "dlg_pip_encouraged": {
-      "speaker": "Pip",
-      "speakerRole": "Village Boy",
-      "portraitColor": "#729e65",
-      "text": "Look by the shed door. The miller hid a spare handle under the apples."
+    "dlg_Karan_mist_clue_2": {
+      "speaker": "Karan",
+      "speakerRole": "Orchard hand",
+      "portraitColor": "#6ea266",
+      "text": "Grab the spare handle and the oil by the shed first."
     },
-    "dlg_pip_after_L2": {
-      "speaker": "Pip",
-      "speakerRole": "Village Boy",
-      "portraitColor": "#729e65",
-      "text": "Pip! My name is Pip! My sister draws a little bird beside it.",
-      "next": "dlg_pip_after_L2_2"
+    "dlg_Karan_reminder": {
+      "speaker": "Karan",
+      "speakerRole": "Orchard hand",
+      "portraitColor": "#6ea266",
+      "text": "Crank handle's on the crate outside the shed. Oil flask's just past it."
     },
-    "dlg_pip_after_L2_2": {
-      "speaker": "Pip",
-      "speakerRole": "Village Boy",
-      "portraitColor": "#729e65",
-      "text": "I'm going to keep saying it all the way back to the bakery."
+    "dlg_Karan_after_L2": {
+      "speaker": "Karan",
+      "speakerRole": "Orchard hand",
+      "portraitColor": "#6ea266",
+      "text": "There goes the fog. Watch the fireflies by the marsh lake next, and read my note at the footbridge before you cross."
     },
-    "dlg_pip_marsh_intro": {
-      "speaker": "Pip",
-      "speakerRole": "Village Boy",
-      "portraitColor": "#729e65",
-      "text": "My boots sank twice trying to cross. That little moth only stops on flat grey stones.",
-      "next": "dlg_pip_marsh_intro_2"
-    },
-    "dlg_pip_marsh_intro_2": {
-      "speaker": "Pip",
-      "speakerRole": "Village Boy",
-      "portraitColor": "#729e65",
-      "text": "If you step where it doesn't rest, you'll slide right back here."
-    },
-
-    "dlg_crank_missing": {
-      "speaker": "Narrator",
-      "speakerRole": "Windmill Crank",
-      "portraitColor": "#7f8c94",
-      "text": "Iron teeth lock tight around an empty square shaft. A single handle is missing."
+    "dlg_Karan_after_sunrise": {
+      "speaker": "Karan",
+      "speakerRole": "Orchard hand",
+      "portraitColor": "#6ea266",
+      "text": "Actual sun on the apples again. I'm heading down to the dock to watch the ship unload."
     },
     "dlg_crank_found": {
-      "speaker": "Narrator",
-      "speakerRole": "Item",
-      "portraitColor": "#c99742",
-      "text": "Beneath a sack of dry apples, an oiled wooden crank handle lies wrapped in twine.",
+      "speaker": "Crank Handle",
+      "speakerRole": "",
+      "portraitColor": "#e3b659",
+      "text": "A forged square socket with a twine-wrapped wood grip. Still fits the mill shaft.",
       "setFlags": { "has_crank_handle": true }
     },
+    "dlg_oil_found": {
+      "speaker": "Gear Oil",
+      "speakerRole": "",
+      "portraitColor": "#e3b659",
+      "text": "Thick brass-capped lamp oil. Enough to free up those rusted teeth.",
+      "setFlags": { "has_oil_flask": true }
+    },
+    "dlg_crank_missing": {
+      "speaker": "Windmill Crank",
+      "speakerRole": "",
+      "portraitColor": "#7f878f",
+      "text": "The iron teeth are dry and rusted tight, with no handle on the square shaft. Check near the orchard shed."
+    },
     "dlg_crank_hint": {
-      "speaker": "Narrator",
-      "speakerRole": "Hint",
-      "portraitColor": "#c99742",
-      "text": "Something metallic glints near the old orchard shed by the east lane."
+      "speaker": "Orchard Lane",
+      "speakerRole": "",
+      "portraitColor": "#9ab3c4",
+      "text": "Check the wooden apple crate and the shed wall along the east path."
     },
     "dlg_windmill_turned": {
-      "speaker": "Narrator",
-      "speakerRole": "Windmill",
-      "portraitColor": "#c99742",
-      "text": "The wooden teeth catch with a low groan. Slowly, canvas sails wake and sweep the thick mist uphill.",
+      "speaker": "Windmill Crank",
+      "speakerRole": "",
+      "portraitColor": "#d9b06a",
+      "text": "The oil frees the teeth and the crank slides home. Overhead, the sails groan alive and sweep the fog off Bagicha Lamp.",
       "setFlags": { "windmill_turned": true }
     },
-    "dlg_marsh_stone_wrong": {
-      "speaker": "Narrator",
-      "speakerRole": "Hollowmere Marsh",
-      "portraitColor": "#5a9488",
-      "text": "The moss gives way beneath your heel. Cold mist pulls you back to the last safe post."
-    },
-    "dlg_marsh_hint": {
-      "speaker": "Narrator",
-      "speakerRole": "Hint",
-      "portraitColor": "#c99742",
-      "text": "Watch where the amber moth pauses. Only the carved moth stones hold weight."
-    },
-    "dlg_chapel_mirror_hint": {
-      "speaker": "Narrator",
-      "speakerRole": "Hint",
-      "portraitColor": "#c99742",
-      "text": "Each mirror turns a quarter step at a time. Catch the beam from the doorway and carry it to the lamp."
-    },
-    "dlg_chapel_inscription": {
-      "speaker": "Narrator",
-      "speakerRole": "Moth Stone",
-      "portraitColor": "#9b8bb8",
-      "text": "Carved wings circle a single line: One stays in the drift so the harbor keeps its morning."
-    },
     "dlg_lamp_L2_need_windmill": {
-      "speaker": "Narrator",
-      "speakerRole": "Orchard Vine Lamp",
-      "portraitColor": "#7f8c94",
-      "text": "Thick mist clings to the cold glass. Turn the windmill crank on the hill to sweep it clear."
+      "speaker": "Bagicha Lamp",
+      "speakerRole": "",
+      "portraitColor": "#7ab06c",
+      "text": "Thick mist hangs right over the glass. Get the windmill turning first to clear the air."
     },
     "dlg_lamp_L2_lit": {
-      "speaker": "Narrator",
-      "speakerRole": "Orchard Vine Lamp",
-      "portraitColor": "#e3b35c",
-      "text": "Warm light catches the orchard leaves. Down by the water, the marsh barrier parts.",
+      "speaker": "Bagicha Lamp",
+      "speakerRole": "",
+      "portraitColor": "#f4c362",
+      "text": "Amber light cuts across the orchard lane. A second glowing thread climbs towards the lighthouse hill.",
       "setFlags": { "lit_L2": true, "seen_mem_2": true }
     },
+    "dlg_Karan_marsh_intro": {
+      "speaker": "Bridge Note",
+      "speakerRole": "Karan's handwriting",
+      "portraitColor": "#6ea266",
+      "text": "Sank my boots twice out here. Don't trust the dark moss. Only the stones with old carvings hold your weight.",
+      "setFlags": { "seen_marsh_intro": true },
+      "next": "dlg_Karan_marsh_intro_2"
+    },
+    "dlg_Karan_marsh_intro_2": {
+      "speaker": "Bridge Note",
+      "speakerRole": "Karan's handwriting",
+      "portraitColor": "#6ea266",
+      "text": "Read Hari Dada's torn page on the wooden deck first, then cross the stones with your pole to fetch the sacred reed wick from the far north stone."
+    },
+    "dlg_marsh_stone_wrong": {
+      "speaker": "Sagar Taal",
+      "speakerRole": "",
+      "portraitColor": "#60968c",
+      "text": "That stone tilts straight under your heel. Cold water splashes up before you scramble back to the dry deck.",
+      "setFlags": { "seen_marsh_wrong_once": true }
+    },
+    "dlg_marsh_hint": {
+      "speaker": "Sagar Taal",
+      "speakerRole": "",
+      "portraitColor": "#9ab3c4",
+      "text": "Walk slowly with the lamp pole out. Only the stones that gleam underfoot stay solid."
+    },
+    "dlg_marsh_log_page": {
+      "speaker": "Torn Log Page",
+      "speakerRole": "Hari Dada's notes",
+      "portraitColor": "#d7c39d",
+      "text": "The page is damp along the edges: mist hit the chapel mirrors first and killed the circuit up to my tower.",
+      "setFlags": { "read_marsh_log_page": true },
+      "next": "dlg_marsh_log_page_2"
+    },
+    "dlg_marsh_log_page_2": {
+      "speaker": "Torn Log Page",
+      "speakerRole": "Hari Dada's notes",
+      "portraitColor": "#d7c39d",
+      "text": "I left a dry sacred reed wick sealed inside brass at the north edge of the stepping stones. Bring it back across the firefly water to rekindle Taal Lamp."
+    },
+    "dlg_marsh_wick_found": {
+      "speaker": "Reed wick",
+      "speakerRole": "",
+      "portraitColor": "#e3b659",
+      "text": "Dry inside the brass cap and faint with lotus oil. Good enough to wake Taal Lamp on the hub deck.",
+      "setFlags": { "has_marsh_wick": true }
+    },
+    "dlg_lamp_L3_need_wick": {
+      "speaker": "Taal Lamp",
+      "speakerRole": "",
+      "portraitColor": "#60968c",
+      "text": "The old wick is soaked through. Read Hari Dada's torn page on the deck, then cross the stones for the sacred reed wick."
+    },
     "dlg_lamp_L3_lit": {
-      "speaker": "Narrator",
-      "speakerRole": "Leaning Marsh Lamp",
-      "portraitColor": "#e3b35c",
-      "text": "The amber flame steadies over the dark reeds. The chapel ridge and shortcut gate open above.",
+      "speaker": "Taal Lamp",
+      "speakerRole": "",
+      "portraitColor": "#f4c362",
+      "text": "The new wick burns clean above the reeds. Up on the ridge, the chapel gate pulls open.",
       "setFlags": { "lit_L3": true, "seen_mem_3": true }
     },
+    "dlg_chapel_inscription": {
+      "speaker": "Moth Stone",
+      "speakerRole": "",
+      "portraitColor": "#86a7b8",
+      "text": "Worn lettering under carved wings: One keeps the watch in dark water until another brings the morning flame."
+    },
+    "dlg_chapel_logbook": {
+      "speaker": "Keeper's Logbook",
+      "speakerRole": "",
+      "portraitColor": "#b89b6e",
+      "text": "The leather spine is split from sea salt. The last page reads: My watch keeps me inside the lantern room while the lamps stay cold.",
+      "setFlags": { "read_chapel_logbook": true },
+      "next": "dlg_chapel_logbook_2"
+    },
+    "dlg_chapel_logbook_2": {
+      "speaker": "Keeper's Logbook",
+      "speakerRole": "",
+      "portraitColor": "#b89b6e",
+      "text": "Light all five lamps, beta. Then my watch ends, and I can finally rest."
+    },
+    "dlg_chapel_mirror_hint": {
+      "speaker": "Aastha Chapel",
+      "speakerRole": "",
+      "portraitColor": "#9ab3c4",
+      "text": "Turn the mirror inside the ruin towards the doorway first, then line up the three courtyard mirrors to hit Aastha Lamp."
+    },
     "dlg_lamp_L4_need_mirrors": {
-      "speaker": "Narrator",
-      "speakerRole": "Chapel Gothic Lamp",
-      "portraitColor": "#7f8c94",
-      "text": "The wick won't catch in this cold air. Rotate the three brass mirrors to carry the doorway beam here."
+      "speaker": "Aastha Lamp",
+      "speakerRole": "",
+      "portraitColor": "#9b8bb8",
+      "text": "Nothing reaches the wick yet. Aim the mirror inside the ruin out through the archway, then turn all three courtyard mirrors onto this lamp."
     },
     "dlg_lamp_L4_lit": {
-      "speaker": "Narrator",
-      "speakerRole": "Chapel Gothic Lamp",
-      "portraitColor": "#e3b35c",
-      "text": "Sunlight pours through the arches and sparks the wick. The lighthouse climb opens north.",
+      "speaker": "Aastha Lamp",
+      "speakerRole": "",
+      "portraitColor": "#f4c362",
+      "text": "The moonlight hits square and lights the glass. High on the cliff, the dark lighthouse lens blinks once like a heartbeat.",
       "setFlags": { "lit_L4": true, "seen_mem_4": true }
     },
+    "dlg_L5_need_valve": {
+      "speaker": "Usha Lamp",
+      "speakerRole": "",
+      "portraitColor": "#c9a667",
+      "text": "The brass oil valve at the base is shut tight. Turn the wheel first."
+    },
+    "dlg_L5_valve_turned": {
+      "speaker": "Brass Valve",
+      "speakerRole": "",
+      "portraitColor": "#d7a955",
+      "text": "The wheel gives with a dull clunk, and oil runs up into the glass basin. Ready to light.",
+      "setFlags": { "turned_L5_valve": true }
+    },
     "dlg_lamp_L5_lit": {
-      "speaker": "Narrator",
-      "speakerRole": "Lighthouse Fresnel Lamp",
-      "portraitColor": "#e3b35c",
-      "text": "The great lens turns once, slow and bright. Behind the cottage, a familiar shape steps into the light.",
+      "speaker": "Usha Lamp",
+      "speakerRole": "",
+      "portraitColor": "#ffe084",
+      "text": "The great lens wakes and sweeps bright across the bay. Outside the doorway, a pale figure steps into the glow.",
       "setFlags": { "lit_L5": true }
     },
-
-    "dlg_elian_lighthouse_intro": {
-      "speaker": "Elian",
-      "speakerRole": "Lighthouse Keeper",
-      "portraitColor": "#a8cce0",
-      "text": "Mira. You grew past my coat sleeve.",
-      "setFlags": { "met_elian": true },
-      "next": "dlg_elian_lighthouse_intro_2"
+    "dlg_hari_farewell": {
+      "speaker": "Hari Dada",
+      "speakerRole": "Keeper",
+      "portraitColor": "#e7d8b4",
+      "text": "Good to see you up here, Meera. You walked every cold lane to bring those five lamps back.",
+      "setFlags": { "met_hari": true },
+      "next": "dlg_hari_farewell_2"
     },
-    "dlg_elian_lighthouse_intro_2": {
-      "speaker": "Elian",
-      "speakerRole": "Lighthouse Keeper",
-      "portraitColor": "#a8cce0",
-      "text": "The lantern stayed lit all these years. I was only waiting to hear footsteps on the steps.",
+    "dlg_hari_farewell_2": {
+      "speaker": "Hari Dada",
+      "speakerRole": "Keeper",
+      "portraitColor": "#e7d8b4",
+      "text": "Once the mist choked them out, I couldn't turn the beam or leave this hill.",
+      "next": "dlg_hari_farewell_3"
+    },
+    "dlg_hari_farewell_3": {
+      "speaker": "Hari Dada",
+      "speakerRole": "Keeper",
+      "portraitColor": "#e7d8b4",
+      "text": "Thank you, beta. You broke what held me here. I can go home now.",
       "choices": [
-        { "label": "I knew you didn't leave me.", "next": "dlg_elian_truth_reply" },
-        { "label": "Why didn't you call for help?", "next": "dlg_elian_truth_why" }
+        { "label": "I'll keep the lamps burning for the boats.", "next": "dlg_hari_blessing" },
+        { "label": "Rest easy, Hari Dada.", "next": "dlg_hari_blessing" }
       ]
     },
-    "dlg_elian_truth_reply": {
-      "speaker": "Elian",
-      "speakerRole": "Lighthouse Keeper",
-      "portraitColor": "#a8cce0",
-      "text": "You held the pole right the way I showed you. Even in the marsh wind.",
-      "next": "dlg_elian_final_choice"
+    "dlg_hari_blessing": {
+      "speaker": "Hari Dada",
+      "speakerRole": "Keeper",
+      "portraitColor": "#f4dfa8",
+      "text": "Take care of Sagar Deep. Keep the oil dry and the wick trimmed before the next storm.",
+      "next": "dlg_hari_blessing_2"
     },
-    "dlg_elian_truth_why": {
-      "speaker": "Elian",
-      "speakerRole": "Lighthouse Keeper",
-      "portraitColor": "#a8cce0",
-      "text": "Because someone had to keep your morning clear. And you needed time to learn the flame.",
-      "next": "dlg_elian_final_choice"
-    },
-    "dlg_elian_final_choice": {
-      "speaker": "Elian",
-      "speakerRole": "Lighthouse Keeper",
-      "portraitColor": "#a8cce0",
-      "text": "You can call me back down to the harbor lights, or let the tide take me home to rest.",
-      "choices": [
-        { "label": "Come home with me.", "next": "ending_bring_home" },
-        { "label": "You can rest now.", "next": "ending_let_rest" }
-      ]
-    },
-    "ending_bring_home": {
-      "speaker": "Elian",
-      "speakerRole": "Lighthouse Keeper",
-      "portraitColor": "#a8cce0",
-      "text": "Alright, Mira. Lead the way down the hill.",
-      "setFlags": { "ending_chosen": "home" },
-      "next": "ending_bring_home_2"
-    },
-    "ending_bring_home_2": {
-      "speaker": "Narrator",
-      "speakerRole": "Ending · The Light Kept Home",
-      "portraitColor": "#e3b35c",
-      "text": "In the square, Nila lays an extra mug on the sill. Neither of you says whose it is, though everyone remembers."
-    },
-    "ending_let_rest": {
-      "speaker": "Elian",
-      "speakerRole": "Lighthouse Keeper",
-      "portraitColor": "#a8cce0",
-      "text": "Thank you for walking all the way up. Keep the wick low in a harbor wind.",
-      "setFlags": { "ending_chosen": "rest" },
-      "next": "ending_let_rest_2"
-    },
-    "ending_let_rest_2": {
-      "speaker": "Narrator",
-      "speakerRole": "Ending · The Quiet Morning",
-      "portraitColor": "#e3b35c",
-      "text": "The fog drifts far out past the buoy. On the pier, Wick curls quietly on the warm brass cage."
+    "dlg_hari_blessing_2": {
+      "speaker": "Sagar Deep",
+      "speakerRole": "",
+      "portraitColor": "#ffe084",
+      "text": "Hari Dada nods once, and his outline softens into rising golden sparks."
     }
   }
 }

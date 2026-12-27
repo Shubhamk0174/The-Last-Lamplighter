@@ -22,10 +22,10 @@ export interface NpcPlacementDef {
 export const NPC_PLACEMENTS: readonly NpcPlacementDef[] = [
   {
     id: 'bram',
-    name: 'Bram',
+    name: 'Govind Kaka',
     assetId: 'CHAR_FERRYMAN',
     position: { x: 0.9, y: 0.7, z: 47.4 },
-    defaultYawRad: Math.PI, // Facing south down pier toward Mira
+    defaultYawRad: Math.PI, // Facing south down pier towards Meera
     colliderRadius: 0.36,
     colliderHeight: 1.72,
     cameraFocusHeight: 1.32,
@@ -33,10 +33,10 @@ export const NPC_PLACEMENTS: readonly NpcPlacementDef[] = [
   },
   {
     id: 'nila',
-    name: 'Nila',
+    name: 'Kavita Didi',
     assetId: 'CHAR_BAKER',
     position: { x: 4.4, y: 1.6, z: 27.6 },
-    defaultYawRad: -Math.PI * 0.72, // Open Village Square cobblestones, facing well & arriving Mira
+    defaultYawRad: -Math.PI * 0.72, // Open Village Square cobblestones, facing well & arriving Meera
     colliderRadius: 0.36,
     colliderHeight: 1.65,
     cameraFocusHeight: 1.28,
@@ -44,10 +44,10 @@ export const NPC_PLACEMENTS: readonly NpcPlacementDef[] = [
   },
   {
     id: 'pip',
-    name: 'Pip',
+    name: 'Karan',
     assetId: 'CHAR_BOY',
-    position: { x: -26.8, y: 1.85, z: -0.6 },
-    defaultYawRad: 0.5, // Facing toward orchard path
+    position: { x: -27.8, y: 1.85, z: 1.15 },
+    defaultYawRad: 0.6, // Clear of Orchard Shed corner, facing lane & player
     colliderRadius: 0.3,
     colliderHeight: 1.3,
     cameraFocusHeight: 1.0,
@@ -55,14 +55,14 @@ export const NPC_PLACEMENTS: readonly NpcPlacementDef[] = [
   },
   {
     id: 'elian',
-    name: 'Elian',
+    name: 'Hari Dada',
     assetId: 'CHAR_KEEPER_GHOST',
-    position: { x: -4.2, y: 12.0, z: -43.5 },
-    defaultYawRad: 0.1, // Facing south toward approaching stairs
+    position: { x: -4.5, y: 12.0, z: -42.5 },
+    defaultYawRad: 0.12, // Clear of Lighthouse & Keeper Cottage, facing approaching stairs
     colliderRadius: 0.36,
     colliderHeight: 1.72,
     cameraFocusHeight: 1.35,
-    initiallyVisible: false, // Appears after L5 is lit in Chapter 5
+    initiallyVisible: false, // Appears after Usha Lamp (L5) is lit in Chapter 5
   },
 ];
 
@@ -109,7 +109,8 @@ export class NpcManager {
 
     // Pre-create colliders immediately so NPCs block movement even while GLBs stream in.
     for (const def of NPC_PLACEMENTS) {
-      const groundY = def.id === 'bram' ? def.position.y : sampleIslandHeight(def.position.x, def.position.z);
+      const groundY =
+        def.id === 'bram' ? def.position.y : sampleIslandHeight(def.position.x, def.position.z);
       const worldPos = { x: def.position.x, y: groundY, z: def.position.z };
       const root = new THREE.Group();
       root.name = `NPC_${def.id}`;
@@ -154,7 +155,9 @@ export class NpcManager {
           const model = gltf.scene;
           model.traverse((node) => {
             if (!(node instanceof THREE.Mesh)) return;
-            node.castShadow = true;
+            // Keep main character body casting crisp grounded shadows; skip tiny secondary atlas/accessory primitives.
+            const isSecondaryPrim = /_Mesh_\d+$/.test(node.name);
+            node.castShadow = !isSecondaryPrim;
             node.receiveShadow = true;
             this.ownedGeometries.push(node.geometry as THREE.BufferGeometry);
             const rawMat: unknown = node.material;
@@ -166,7 +169,13 @@ export class NpcManager {
                   m.depthWrite = false;
                   node.castShadow = false;
                 }
-                for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.emissiveMap]) {
+                for (const t of [
+                  m.map,
+                  m.normalMap,
+                  m.roughnessMap,
+                  m.metalnessMap,
+                  m.emissiveMap,
+                ]) {
                   if (t) this.ownedTextures.push(t);
                 }
               }
@@ -177,8 +186,10 @@ export class NpcManager {
 
           if (gltf.animations.length > 0) {
             const mixer = new THREE.AnimationMixer(model);
-            const idleClip = gltf.animations.find((c) => c.name.toLowerCase() === 'idle') ?? gltf.animations[0];
-            const talkClip = gltf.animations.find((c) => c.name.toLowerCase() === 'talk') ?? idleClip;
+            const idleClip =
+              gltf.animations.find((c) => c.name.toLowerCase() === 'idle') ?? gltf.animations[0];
+            const talkClip =
+              gltf.animations.find((c) => c.name.toLowerCase() === 'talk') ?? idleClip;
             const idleAction = idleClip ? mixer.clipAction(idleClip) : null;
             const talkAction = talkClip ? mixer.clipAction(talkClip) : null;
             if (idleAction) {
@@ -227,6 +238,22 @@ export class NpcManager {
     entry.collider.setEnabled(visible);
   }
 
+  setOpacity(id: NpcId, opacity: number): void {
+    const entry = this.npcs.get(id);
+    if (!entry) return;
+    const clamped = Math.max(0, Math.min(1, opacity));
+    entry.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (m instanceof THREE.MeshStandardMaterial) {
+          m.transparent = clamped < 0.99;
+          m.opacity = clamped;
+        }
+      }
+    });
+  }
+
   setTalking(id: NpcId | null): void {
     this.activeTalkingId = id;
     for (const [npcId, entry] of this.npcs) {
@@ -244,6 +271,16 @@ export class NpcManager {
 
     for (const entry of this.npcs.values()) {
       if (!entry.visible) continue;
+      // Hide distant orchard boy Karan behind the orchard hedgerow when outside view range (zero degradation!).
+      const dx = playerFeetPos.x - entry.worldPos.x;
+      const dz = playerFeetPos.z - entry.worldPos.z;
+      const dist = Math.hypot(dx, dz);
+      if (entry.def.id === 'pip') {
+        entry.root.visible = dist < 48 || entry.talking;
+        if (!entry.root.visible) continue;
+      } else {
+        entry.root.visible = true;
+      }
 
       if (entry.mixer) {
         entry.mixer.update(dt);
@@ -257,9 +294,6 @@ export class NpcManager {
       }
 
       // Smoothly turn to face Mira when talking or standing nearby.
-      const dx = playerFeetPos.x - entry.worldPos.x;
-      const dz = playerFeetPos.z - entry.worldPos.z;
-      const dist = Math.hypot(dx, dz);
       // NPC GLBs face +Z forward: yaw = atan2(dx, dz).
       const targetYaw = entry.talking || dist < 4.5 ? Math.atan2(dx, dz) : entry.def.defaultYawRad;
       entry.currentYaw = lerpAngle(entry.currentYaw, targetYaw, turnStep);

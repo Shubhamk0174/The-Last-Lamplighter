@@ -311,8 +311,12 @@ def build_windmill_crank() -> None:
     # Upper wooden cross-member carrying front flywheel & rear gear shaft bearings
     cb.box((0.76, 0.095, 0.105), (0.0, 0.0, 0.72), WOOD_WARM)
 
-    # Main horizontal iron axle running along X across uprights & out right (+X) to hand crank
-    cb.cyl(0.028, 0.028, 1.02, 8, (0.04, 0.0, 0.86), IRON_BLUE, rot=(0.0, math.pi * 0.5, 0.0), slot="metal")
+    # Main horizontal iron axle running along X across uprights & out right (+X) to detachable crank socket
+    cb.cyl(0.028, 0.028, 0.96, 8, (0.01, 0.0, 0.86), IRON_BLUE, rot=(0.0, math.pi * 0.5, 0.0), slot="metal")
+    # Clearly visible empty square iron shaft boss protruding at X = +0.50 (matches PROP_CRANK_HANDLE socket!)
+    cb.box((0.11, 0.068, 0.068), (0.485, 0.0, 0.86), IRON_DARK, slot="metal", bevel=0.005)
+    cb.cyl(0.044, 0.044, 0.026, 8, (0.425, 0.0, 0.86), BRASS_DARK, rot=(0.0, math.pi * 0.5, 0.0), slot="metal")
+    cb.cyl(0.014, 0.014, 0.082, 6, (0.505, 0.0, 0.86), BRASS, slot="metal")
     # Center iron bearing hub linking the X axle to the Y flywheel/gear shaft
     cb.box((0.15, 0.48, 0.14), (0.0, 0.0, 0.86), IRON_DARK, slot="metal")
     # Lower rear iron bearing cross-bar carrying the lower meshed gear

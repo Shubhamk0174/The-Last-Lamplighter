@@ -50,9 +50,26 @@ def _add_round_apple(cb: bc.CraftBuilder, pos: tuple[float, float, float], r: fl
     cb.sphere(r, pos, cb.rng.choice([APPLE_RED, APPLE_DARK]), scale=(1.08, 1.08, 0.92), subdiv=1, slot="painted", jitter=0.05)
 
 
+def _add_window_glow_material(cb: bc.CraftBuilder, prefix: str) -> None:
+    mat = bpy.data.materials.new(name=f"{prefix}_WindowGlow")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Base Color"].default_value = bc.srgb_to_linear(0x3B4F5E)
+    bsdf.inputs["Roughness"].default_value = 0.28
+    bsdf.inputs["Metallic"].default_value = 0.12
+    bsdf.inputs["Emission Color"].default_value = bc.srgb_to_linear(0xFFB347)
+    bsdf.inputs["Emission Strength"].default_value = 0.08
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    cb.add_mat("window_glow", mat)
+
+
 def build_orchard_shed() -> None:
     bc.reset_scene()
     cb = bc.CraftBuilder("BLD_ORCHARD_SHED", seed=801)
+    _add_window_glow_material(cb, "BLD_ORCHARD_SHED")
 
     w, d, wall_h = 3.8, 3.2, 2.25
     plinth_h = 0.42
@@ -120,7 +137,7 @@ def build_orchard_shed() -> None:
     cb.box((0.32, 0.05, 0.05), (0.94, dy - 0.16, plinth_h + 1.66), IRON, slot="metal")
 
     # Side 4-pane window (-X wall) + leaning wooden orchard ladder (+X wall)
-    bc.add_mullion_window(cb, 0.82, 0.78, (-w * 0.5 - 0.04, 0.0, plinth_h + 1.25), -math.pi * 0.5, TIMBER_DARK, GLASS_DARK)
+    bc.add_mullion_window(cb, 0.82, 0.78, (-w * 0.5 - 0.04, 0.0, plinth_h + 1.25), -math.pi * 0.5, TIMBER_DARK, GLASS_DARK, "window_glow")
     # Lean-to canopy overhang on +X side sheltering overflowing apple crates!
     lx_side = w * 0.5
     for py in (-0.95, 0.95):
@@ -193,6 +210,7 @@ def build_orchard_shed() -> None:
 def build_keeper_cottage() -> None:
     bc.reset_scene()
     cb = bc.CraftBuilder("BLD_KEEPER_COTTAGE", seed=802)
+    _add_window_glow_material(cb, "BLD_KEEPER_COTTAGE")
 
     w, d, wall_h = 4.2, 4.6, 2.55
     plinth_h = 0.62
@@ -249,7 +267,7 @@ def build_keeper_cottage() -> None:
 
     # Warm glowing front 4-pane window with teal wooden shutters & flower box!
     wx = 0.86
-    bc.add_mullion_window(cb, 0.94, 0.94, (wx, dy - 0.03, plinth_h + 1.32), 0.0, TIMBER, GLASS_WARM)
+    bc.add_mullion_window(cb, 0.94, 0.94, (wx, dy - 0.03, plinth_h + 1.32), 0.0, TIMBER, GLASS_WARM, "window_glow")
     for sx in (-1.0, 1.0):
         cb.box((0.32, 0.08, 0.92), (wx + sx * 0.64, dy - 0.04, plinth_h + 1.32), TEAL, slot="painted", bevel=0.015)
     cb.box((1.12, 0.28, 0.22), (wx, dy - 0.15, plinth_h + 0.72), TIMBER, bevel=0.02)
@@ -259,13 +277,13 @@ def build_keeper_cottage() -> None:
         cb.sphere(0.06, (fx, dy - 0.22, plinth_h + 0.95), [0xF0C954, 0xF0ECE0, 0xD97D87][fi % 3])
 
     # Round maritime gable attic porthole window
-    cb.cyl(0.38, 0.38, 0.09, 14, (0, dy - 0.03, eave_z + 0.88), GLASS_WARM, rot=(math.pi * 0.5, 0, 0), slot="emissive")
+    cb.cyl(0.38, 0.38, 0.09, 14, (0, dy - 0.03, eave_z + 0.88), GLASS_WARM, rot=(math.pi * 0.5, 0, 0), slot="window_glow")
     cb.torus(0.40, 0.08, 14, 6, (0, dy - 0.06, eave_z + 0.88), BRASS, rot=(math.pi * 0.5, 0, 0), slot="metal")
 
     # Side & rear windows + maritime life-buoy mounted on +X side!
-    bc.add_mullion_window(cb, 0.90, 0.92, (w * 0.5 + 0.03, -0.75, plinth_h + 1.32), math.pi * 0.5, TIMBER, GLASS_WARM)
-    bc.add_mullion_window(cb, 0.90, 0.92, (-w * 0.5 - 0.03, 0.0, plinth_h + 1.32), -math.pi * 0.5, TIMBER, GLASS_DARK)
-    bc.add_mullion_window(cb, 0.92, 0.90, (0.0, d * 0.5 + 0.03, plinth_h + 1.32), math.pi, TIMBER, GLASS_WARM)
+    bc.add_mullion_window(cb, 0.90, 0.92, (w * 0.5 + 0.03, -0.75, plinth_h + 1.32), math.pi * 0.5, TIMBER, GLASS_WARM, "window_glow")
+    bc.add_mullion_window(cb, 0.90, 0.92, (-w * 0.5 - 0.03, 0.0, plinth_h + 1.32), -math.pi * 0.5, TIMBER, GLASS_DARK, "window_glow")
+    bc.add_mullion_window(cb, 0.92, 0.90, (0.0, d * 0.5 + 0.03, plinth_h + 1.32), math.pi, TIMBER, GLASS_WARM, "window_glow")
     # Iconic coastal orange/cream life buoy ring on +X wall
     by_ring, bz_ring = 0.88, plinth_h + 1.25
     cb.torus(0.32, 0.075, 12, 6, (w * 0.5 + 0.09, by_ring, bz_ring), BUOY_ORANGE, rot=(0, math.pi * 0.5, 0), slot="painted")
@@ -280,7 +298,7 @@ def build_keeper_cottage() -> None:
     db.materials = list(cb.materials)
     db.mat_slots = dict(cb.mat_slots)
     db.box((1.00, 0.11, 1.88), (dx, dy + 0.01, plinth_h + 0.94), TEAL, slot="painted", bevel=0.015)
-    db.cyl(0.20, 0.20, 0.14, 10, (dx, dy + 0.01, plinth_h + 1.38), GLASS_WARM, rot=(math.pi * 0.5, 0, 0), slot="emissive")
+    db.cyl(0.20, 0.20, 0.14, 10, (dx, dy + 0.01, plinth_h + 1.38), GLASS_WARM, rot=(math.pi * 0.5, 0, 0), slot="window_glow")
     db.torus(0.21, 0.025, 10, 5, (dx, dy - 0.04, plinth_h + 1.38), BRASS, rot=(math.pi * 0.5, 0, 0), slot="metal")
     db.sphere(0.052, (dx + 0.34, dy - 0.08, plinth_h + 0.88), BRASS, slot="metal")
     db.shift_all(-(dx - 0.50), -(dy + 0.01), -(plinth_h + 0.94))

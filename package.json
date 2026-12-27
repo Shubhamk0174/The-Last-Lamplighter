@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The Last Lamplighter — Phase 1: Movement Foundation",
+  "description": "The Last Lamplighter — The Night of Sagar Deep",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

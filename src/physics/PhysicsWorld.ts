@@ -5,6 +5,8 @@ export interface BoxColliderSpec {
   halfExtents: { x: number; y: number; z: number };
   position: { x: number; y: number; z: number };
   rotationEuler?: { x: number; y: number; z: number };
+  /** Explicit unit quaternion (overrides rotationEuler when both order-sensitive yaw & pitch matter). */
+  rotationQuat?: { x: number; y: number; z: number; w: number };
   friction?: number;
 }
 
@@ -61,7 +63,16 @@ export class PhysicsWorld {
       spec.position.y,
       spec.position.z,
     );
-    if (spec.rotationEuler) {
+    if (spec.rotationQuat) {
+      bodyDesc.setRotation(
+        new RAPIER.Quaternion(
+          spec.rotationQuat.x,
+          spec.rotationQuat.y,
+          spec.rotationQuat.z,
+          spec.rotationQuat.w,
+        ),
+      );
+    } else if (spec.rotationEuler) {
       const q = eulerXYZToQuat(spec.rotationEuler.x, spec.rotationEuler.y, spec.rotationEuler.z);
       bodyDesc.setRotation(q);
     }

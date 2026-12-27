@@ -40,23 +40,26 @@ export class HintTimer {
 }
 
 // -----------------------------------------------------------------------------
-// Chapter 4 — Chapel 3-Mirror Beam Logic
+// Chapter 4 — Chapel 4-Mirror Beam Logic (M0 Sanctuary + M1..M3 Courtyard)
 // -----------------------------------------------------------------------------
 
-export type MirrorAngles = [number, number, number];
+export type MirrorAngles = [number, number, number, number];
 
 /**
- * Canonical solved quarter-turn states for Chapel mirrors:
- *  - M1 (22.8, -24.8): catches doorway light shaft, sends beam east to M2
- *  - M2 (33.2, -24.8): catches beam from M1, reflects north-west to M3
- *  - M3 (28.0, -33.2): catches beam from M2, reflects down to L4
+ * Canonical solved quarter-turn states for ALL 4 rotatable brass mirrors:
+ *  - M0 (28.0, -29.8): interior Sanctuary Mirror under the roofless nave; catches moon/infinity shaft -> out doorway to M1
+ *  - M1 (28.0, -20.4): courtyard south of doorway, reflects beam from M0 west to M2
+ *  - M2 (22.6, -23.4): courtyard west, reflects beam from M1 east behind L4 to M3
+ *  - M3 (33.0, -23.2): courtyard east, reflects beam from M2 into L4 glass lantern core
  */
-export const CHAPEL_SOLVED_ANGLES: MirrorAngles = [0, 0, 0];
-export const CHAPEL_INITIAL_ANGLES: MirrorAngles = [1, 2, 1];
+export const CHAPEL_SOLVED_ANGLES: MirrorAngles = [0, 0, 0, 0];
+export const CHAPEL_INITIAL_ANGLES: MirrorAngles = [2, 1, 2, 1];
 
 export interface ChapelBeamStatus {
-  /** Sunlight enters M1 from doorway / sky shaft whenever puzzle area is active. */
+  /** Celestial light from the moon / infinity always falls down onto M0 inside the ruin. */
   entryLit: boolean;
+  /** M0 -> M1 beam segment energized out through the Gothic doorway. */
+  m0ToM1: boolean;
   /** M1 -> M2 beam segment energized. */
   m1ToM2: boolean;
   /** M2 -> M3 beam segment energized. */
@@ -70,8 +73,8 @@ export function normalizeQuarterTurn(angle: number): number {
   return ((Math.round(angle) % 4) + 4) % 4;
 }
 
-export function rotateMirror(angles: MirrorAngles, index: 0 | 1 | 2): MirrorAngles {
-  const next: MirrorAngles = [angles[0], angles[1], angles[2]];
+export function rotateMirror(angles: MirrorAngles, index: 0 | 1 | 2 | 3): MirrorAngles {
+  const next: MirrorAngles = [angles[0], angles[1], angles[2], angles[3]];
   next[index] = normalizeQuarterTurn(next[index] + 1);
   return next;
 }
@@ -80,13 +83,16 @@ export function computeChapelBeams(angles: MirrorAngles): ChapelBeamStatus {
   const m0 = normalizeQuarterTurn(angles[0]);
   const m1 = normalizeQuarterTurn(angles[1]);
   const m2 = normalizeQuarterTurn(angles[2]);
+  const m3 = normalizeQuarterTurn(angles[3]);
 
-  const m1ToM2 = m0 === CHAPEL_SOLVED_ANGLES[0];
-  const m2ToM3 = m1ToM2 && m1 === CHAPEL_SOLVED_ANGLES[1];
-  const m3ToL4 = m2ToM3 && m2 === CHAPEL_SOLVED_ANGLES[2];
+  const m0ToM1 = m0 === CHAPEL_SOLVED_ANGLES[0];
+  const m1ToM2 = m0ToM1 && m1 === CHAPEL_SOLVED_ANGLES[1];
+  const m2ToM3 = m1ToM2 && m2 === CHAPEL_SOLVED_ANGLES[2];
+  const m3ToL4 = m2ToM3 && m3 === CHAPEL_SOLVED_ANGLES[3];
 
   return {
     entryLit: true,
+    m0ToM1,
     m1ToM2,
     m2ToM3,
     m3ToL4,

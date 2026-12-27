@@ -714,6 +714,7 @@ def add_mullion_window(
     rot_z: float,
     timber: int,
     glass: int,
+    glass_slot: str = "painted",
 ) -> None:
     cx, cy, cz = pos
     cos_r, sin_r = math.cos(rot_z), math.sin(rot_z)
@@ -722,7 +723,7 @@ def add_mullion_window(
         return (cx + lx * cos_r - ly * sin_r, cy + lx * sin_r + ly * cos_r, cz + lz)
 
     # Glass pane recessed slightly inside wooden frame
-    cb.box((w - 0.08, 0.06, h - 0.08), local(0, 0.02, 0), glass, rot=(0, 0, rot_z), slot="painted", jitter=0.02)
+    cb.box((w - 0.08, 0.06, h - 0.08), local(0, 0.02, 0), glass, rot=(0, 0, rot_z), slot=glass_slot, jitter=0.02)
     # Top lintel, protruding sill, side jambs, cross mullions
     cb.box((w + 0.22, 0.16, 0.14), local(0, -0.05, h * 0.5), timber, rot=(0, 0, rot_z), bevel=0.02)
     cb.box((w + 0.28, 0.22, 0.14), local(0, -0.08, -h * 0.5), timber, rot=(0, 0, rot_z), bevel=0.02)

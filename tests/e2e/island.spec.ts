@@ -17,11 +17,11 @@ interface IslandDebugSnapshot {
 }
 
 const EXPECTED_ZONES: { key: string; id: string; name: string }[] = [
-  { key: 'Digit1', id: 'dock', name: 'Dock' },
+  { key: 'Digit1', id: 'dock', name: 'Harbour Dock' },
   { key: 'Digit2', id: 'village', name: 'Village Square' },
   { key: 'Digit3', id: 'orchard', name: 'Orchard & Windmill' },
-  { key: 'Digit4', id: 'marsh', name: 'Hollowmere Marsh' },
-  { key: 'Digit5', id: 'chapel', name: 'Chapel Ruins' },
+  { key: 'Digit4', id: 'marsh', name: 'Sagar Taal Marsh' },
+  { key: 'Digit5', id: 'chapel', name: 'Aastha Chapel Ruins' },
   { key: 'Digit6', id: 'lighthouse', name: 'Lighthouse Hill' },
 ];
 

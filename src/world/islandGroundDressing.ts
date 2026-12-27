@@ -192,7 +192,7 @@ export function buildIslandGroundDressing(
     oz: number,
     rotY: number,
   ): THREE.BufferGeometry => {
-    const g = new THREE.IcosahedronGeometry(1.0, 1).toNonIndexed();
+    const g = new THREE.IcosahedronGeometry(1.0, 0);
     g.rotateY(rotY);
     const p = g.getAttribute('position');
     const cArr = new Float32Array(p.count * 3);
@@ -354,7 +354,7 @@ export function buildIslandGroundDressing(
 
   const cliffInst = new THREE.InstancedMesh(cliffGeom, cliffMat, cliffMatrices.length);
   cliffInst.name = 'CoastalCliffButtresses';
-  cliffInst.castShadow = true;
+  cliffInst.castShadow = false;
   cliffInst.receiveShadow = true;
   for (let i = 0; i < cliffMatrices.length; i += 1) {
     const m = cliffMatrices[i];
@@ -710,14 +710,14 @@ export function buildIslandGroundDressing(
     ),
   );
   gardenMesh.receiveShadow = true;
-  gardenMesh.castShadow = true;
+  gardenMesh.castShadow = false;
   gardenMesh.name = 'OrchardVegetableGarden';
   parent.add(gardenMesh);
 
   // ── 5. Ground-Hugging Grass Tufts (3-blade star fan, 1 draw call for ~360 tufts!) ──
   const bladeParts: THREE.BufferGeometry[] = [];
   for (let b = 0; b < 3; b += 1) {
-    const bg = new THREE.ConeGeometry(0.11, 0.46, 3).toNonIndexed();
+    const bg = new THREE.ConeGeometry(0.11, 0.46, 3, 1, true).toNonIndexed();
     bg.translate(0, 0.23, 0);
     bg.rotateZ(0.28);
     bg.rotateY((b / 3) * Math.PI * 2);
@@ -777,7 +777,7 @@ export function buildIslandGroundDressing(
   parent.add(tuftInst);
 
   // ── 6. Rooted White & Golden Wildflowers with real stems (1 draw call for ~140 blooms!) ──
-  const stemGeom = new THREE.CylinderGeometry(0.022, 0.032, 0.28, 4).toNonIndexed();
+  const stemGeom = new THREE.CylinderGeometry(0.022, 0.032, 0.28, 3, 1, true).toNonIndexed();
   stemGeom.translate(0, 0.14, 0);
   stemGeom.deleteAttribute('uv');
   stemGeom.computeVertexNormals();

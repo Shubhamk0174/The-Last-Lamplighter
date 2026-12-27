@@ -13,18 +13,22 @@ export interface PlayerVisualState {
 }
 
 /**
- * Decoupled visual representation of Mira using the approved procedural proxy
+ * Decoupled visual representation of Meera using the approved procedural proxy
  * (`src/assets/batch1/miraCharacter.ts` + `leatherSatchel.ts` hip satchel).
  *
- * `miraCharacter.ts` faces +Z in local space; `PlayerController` uses yaw 0 facing -Z,
- * so the model pivot is rotated by PI around Y.
+ * Seats boot soles flush against terrain (compensating for Rapier's `characterOffset`),
+ * keeps a soft solid contact shadow directly underneath her feet, and matches stride
+ * cadence to horizontal velocity so she feels solidly planted instead of floating.
  */
 export class PlayerVisual {
   readonly root: THREE.Group;
   private readonly modelPivot: THREE.Group;
   private readonly mira: AssetHandle;
-  private readonly feetRingGeom: THREE.BufferGeometry;
-  private readonly feetRingMat: THREE.MeshBasicMaterial;
+  private readonly groundShadowMesh: THREE.Mesh;
+  private readonly groundShadowGeom: THREE.PlaneGeometry;
+  private readonly groundShadowMat: THREE.MeshBasicMaterial;
+  private readonly groundShadowTex: THREE.CanvasTexture | null;
+  private readonly footGroundOffsetY: number;
 
   private readonly leftLeg: THREE.Object3D | null;
   private readonly rightLeg: THREE.Object3D | null;
@@ -40,14 +44,19 @@ export class PlayerVisual {
   private blendMove = 0;
   private blendRun = 0;
   private blendAir = 0;
+  private smoothedLanternX = 0;
 
   constructor(scene: THREE.Scene, config: GameConfig) {
     this.root = new THREE.Group();
     this.root.name = 'PlayerVisual';
 
+    // Compensate for Rapier's capsule skin offset so Meera's boot soles sit flush on ground!
+    this.footGroundOffsetY = -config.physics.characterOffset;
+
     this.modelPivot = new THREE.Group();
     this.modelPivot.name = 'MiraProxyPivot';
-    // mircaCharacter faces +Z; flip to match PlayerController's -Z forward convention.
+    this.modelPivot.position.y = this.footGroundOffsetY;
+    // miraCharacter faces +Z; flip to match PlayerController's -Z forward convention.
     this.modelPivot.rotation.y = Math.PI;
     this.root.add(this.modelPivot);
 
@@ -55,7 +64,9 @@ export class PlayerVisual {
     this.mira.group.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.castShadow = true;
-        obj.receiveShadow = true;
+        // Prevent coarse directional shadow-map texels (~6.6 cm/px) from causing
+        // shimmering self-shadow acne bands across Meera's low-poly coat while moving.
+        obj.receiveShadow = false;
       }
     });
     this.modelPivot.add(this.mira.group);
@@ -76,27 +87,43 @@ export class PlayerVisual {
       this.baseRightArmRot.z = this.rightArm.rotation.z;
     }
 
-    // Soft grounded shadow disc directly at feet level for clear landing readability over gaps.
-    const radius = config.player.radius;
-    this.feetRingGeom = new THREE.RingGeometry(radius * 0.72, radius * 0.98, 24);
-    this.feetRingGeom.rotateX(-Math.PI * 0.5);
-    this.feetRingMat = new THREE.MeshBasicMaterial({
-      color: 0x1a2229,
+    // Soft solid radial contact shadow directly beneath her boots (grounds her cleanly day & night).
+    const shCanvas = document.createElement('canvas');
+    shCanvas.width = 64;
+    shCanvas.height = 64;
+    const sCtx = shCanvas.getContext('2d');
+    let shTex: THREE.CanvasTexture | null = null;
+    if (sCtx) {
+      const grad = sCtx.createRadialGradient(32, 32, 4, 32, 32, 30);
+      grad.addColorStop(0.0, 'rgba(6, 10, 14, 0.72)');
+      grad.addColorStop(0.55, 'rgba(8, 12, 18, 0.36)');
+      grad.addColorStop(1.0, 'rgba(8, 12, 18, 0.0)');
+      sCtx.fillStyle = grad;
+      sCtx.fillRect(0, 0, 64, 64);
+      shTex = new THREE.CanvasTexture(shCanvas);
+    }
+    this.groundShadowTex = shTex;
+
+    const diameter = config.player.radius * 3.1;
+    this.groundShadowGeom = new THREE.PlaneGeometry(diameter, diameter);
+    this.groundShadowGeom.rotateX(-Math.PI * 0.5);
+    this.groundShadowMat = new THREE.MeshBasicMaterial({
+      map: shTex,
+      color: 0x0b1116,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.78,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
     });
-    const feetRing = new THREE.Mesh(this.feetRingGeom, this.feetRingMat);
-    feetRing.position.y = 0.012;
-    this.root.add(feetRing);
+    this.groundShadowMesh = new THREE.Mesh(this.groundShadowGeom, this.groundShadowMat);
+    this.groundShadowMesh.position.y = this.footGroundOffsetY + 0.012;
+    this.root.add(this.groundShadowMesh);
 
     scene.add(this.root);
   }
 
-  /**
-   * Whether the player holds the lantern staff (Chapter 1 starts with it after pickup, or always
-   * visible if not specified).
-   */
+  /** Whether Meera holds the shepherd's-crook lantern staff. */
   setStaffVisible(visible: boolean): void {
     const staff = this.mira.group.getObjectByName('LanternStaff');
     if (staff) staff.visible = visible;
@@ -116,21 +143,22 @@ export class PlayerVisual {
     const vy = typeof state === 'boolean' ? 0 : (state.velocityY ?? 0);
     const dt = typeof state === 'boolean' ? 1 / 60 : Math.min(0.05, Math.max(0, state.dt ?? 1 / 60));
 
-    // Smooth animation state weights
-    const targetMove = grounded && speed > 0.15 ? 1 : 0;
-    const targetRun = grounded && speed > 2.85 ? 1 : 0;
+    // Smooth animation state weights (matched to faster 3.6 m/s walk & 6.8 m/s run)
+    const targetMove = grounded && speed > 0.14 ? 1 : 0;
+    const targetRun = grounded && speed > 4.2 ? 1 : 0;
     const targetAir = !grounded ? 1 : 0;
-    const lerpRate = Math.min(1, dt * 10);
+    const lerpRate = Math.min(1, dt * 11);
 
     this.blendMove += (targetMove - this.blendMove) * lerpRate;
     this.blendRun += (targetRun - this.blendRun) * lerpRate;
-    this.blendAir += (targetAir - this.blendAir) * Math.min(1, dt * 12);
+    this.blendAir += (targetAir - this.blendAir) * Math.min(1, dt * 14);
 
     // Advance underlying idle breathing & lantern flicker
     this.mira.update?.(dt);
 
-    // Advance gait phase proportional to speed
-    const cadence = THREE.MathUtils.lerp(4.6, 8.8, this.blendRun) * Math.min(1.3, Math.max(0.55, speed / 2.2));
+    // Stride cadence scaled directly to actual world speed so boots grip ground without skating!
+    const speedNorm = Math.min(1.4, Math.max(0.55, speed / 3.6));
+    const cadence = THREE.MathUtils.lerp(9.6, 14.8, this.blendRun) * (0.68 + 0.32 * speedNorm);
     if (this.blendMove > 0.02) {
       this.gaitPhase += dt * cadence * this.blendMove;
     }
@@ -138,77 +166,85 @@ export class PlayerVisual {
     const strideSin = Math.sin(this.gaitPhase);
     const strideCos = Math.cos(this.gaitPhase);
 
-    // Walk/run stride amplitudes
-    const legSwing = THREE.MathUtils.lerp(0.42, 0.72, this.blendRun) * this.blendMove;
-    const armSwing = THREE.MathUtils.lerp(0.28, 0.56, this.blendRun) * this.blendMove;
-    const bobAmp = THREE.MathUtils.lerp(0.028, 0.055, this.blendRun) * this.blendMove;
+    // Controlled leg swing keeps boots planted cleanly and never pokes through the yellow coat hem!
+    const legSwing = THREE.MathUtils.lerp(0.38, 0.54, this.blendRun) * this.blendMove;
+    const armSwing = THREE.MathUtils.lerp(0.24, 0.42, this.blendRun) * this.blendMove;
+    const dipAmp = THREE.MathUtils.lerp(0.012, 0.022, this.blendRun) * this.blendMove;
 
     // Legs
     if (this.leftLeg && this.rightLeg) {
       const groundL = strideSin * legSwing;
       const groundR = -strideSin * legSwing;
-      const airL = vy > 0.4 ? -0.45 : 0.25;
-      const airR = vy > 0.4 ? 0.32 : -0.35;
+      const airL = vy > 0.4 ? -0.38 : 0.22;
+      const airR = vy > 0.4 ? 0.28 : -0.3;
       this.leftLeg.rotation.x = THREE.MathUtils.lerp(groundL, airL, this.blendAir);
       this.rightLeg.rotation.x = THREE.MathUtils.lerp(groundR, airR, this.blendAir);
     }
 
-    // Arms (right hand holds the shepherd's-crook staff so keep its swing subtle)
+    // Arms (right hand holds the shepherd's-crook staff so keep its swing steady)
     if (this.leftArm) {
       const groundLeftX = -strideSin * armSwing;
-      const airLeftX = -0.35;
-      const airLeftZ = 0.78;
+      const airLeftX = -0.32;
+      const airLeftZ = 0.72;
       this.leftArm.rotation.x = THREE.MathUtils.lerp(
         this.baseLeftArmRot.x + groundLeftX,
         airLeftX,
         this.blendAir,
       );
       this.leftArm.rotation.z = THREE.MathUtils.lerp(
-        this.baseLeftArmRot.z + Math.max(0, strideCos) * 0.05 * this.blendMove,
+        this.baseLeftArmRot.z + Math.max(0, strideCos) * 0.04 * this.blendMove,
         airLeftZ,
         this.blendAir,
       );
     }
     if (this.rightArm) {
-      const groundRightX = this.baseRightArmRot.x + strideSin * armSwing * 0.32;
+      const groundRightX = this.baseRightArmRot.x + strideSin * armSwing * 0.24;
       this.rightArm.rotation.x = THREE.MathUtils.lerp(
         groundRightX,
-        this.baseRightArmRot.x - 0.18,
+        this.baseRightArmRot.x - 0.14,
         this.blendAir,
       );
       this.rightArm.rotation.z = THREE.MathUtils.lerp(
         this.baseRightArmRot.z,
-        this.baseRightArmRot.z - 0.14,
+        this.baseRightArmRot.z - 0.1,
         this.blendAir,
       );
     }
 
-    // Body bob, lean forward when running, lean back when sliding
-    const bobY = Math.abs(strideCos) * bobAmp * (1 - this.blendAir);
-    this.modelPivot.position.y = bobY;
-    const forwardLean = sliding ? -0.18 : 0.05 * this.blendMove + 0.09 * this.blendRun;
-    const airTilt = this.blendAir * THREE.MathUtils.clamp(vy * -0.025, -0.12, 0.12);
+    // Subtle downward weight settle on step contact — never bounces BOTH feet up into the air!
+    const stepDipY = -Math.abs(strideSin) * dipAmp * (1 - this.blendAir);
+    this.modelPivot.position.y = this.footGroundOffsetY + stepDipY;
+
+    const forwardLean = sliding ? -0.16 : 0.03 * this.blendMove + 0.055 * this.blendRun;
+    const airTilt = this.blendAir * THREE.MathUtils.clamp(vy * -0.02, -0.1, 0.1);
     this.modelPivot.rotation.x = THREE.MathUtils.lerp(
       this.modelPivot.rotation.x,
       forwardLean + airTilt,
-      Math.min(1, dt * 10),
+      Math.min(1, dt * 11),
     );
 
-    // Extra subtle head pitch stabilization during movement
     if (this.head) {
       this.head.rotation.x = -forwardLean * 0.45;
     }
 
-    // Dynamic lantern inertia swing on top of idle sway
+    // Smoothly shrink/soften ground contact shadow while airborne
+    const shScale = THREE.MathUtils.lerp(1.0, 0.72, this.blendAir);
+    this.groundShadowMesh.scale.set(shScale, 1, shScale);
+    this.groundShadowMat.opacity = THREE.MathUtils.lerp(0.8, 0.34, this.blendAir);
+
+    // Damped lantern inertia swing without jitter
     if (this.lanternSwing) {
-      this.lanternSwing.rotation.x += (strideCos * 0.16 * this.blendMove - vy * 0.04 * this.blendAir);
+      const targetLanternX = strideCos * 0.11 * this.blendMove - vy * 0.03 * this.blendAir;
+      this.smoothedLanternX += (targetLanternX - this.smoothedLanternX) * Math.min(1, dt * 10);
+      this.lanternSwing.rotation.x = this.smoothedLanternX;
     }
   }
 
   dispose(): void {
     this.root.parent?.remove(this.root);
     this.mira.dispose();
-    this.feetRingGeom.dispose();
-    this.feetRingMat.dispose();
+    this.groundShadowGeom.dispose();
+    this.groundShadowMat.dispose();
+    this.groundShadowTex?.dispose();
   }
 }

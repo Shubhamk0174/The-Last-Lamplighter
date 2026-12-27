@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 import os
 import sys
+import bpy
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
@@ -39,9 +40,26 @@ MOSS = 0x617B47
 GLOW = 0xFF9F28
 
 
+def add_window_glow_material(cb: bc.CraftBuilder, prefix: str) -> None:
+    mat = bpy.data.materials.new(name=f"{prefix}_WindowGlow")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Base Color"].default_value = bc.srgb_to_linear(0x3B4F5E)
+    bsdf.inputs["Roughness"].default_value = 0.28
+    bsdf.inputs["Metallic"].default_value = 0.12
+    bsdf.inputs["Emission Color"].default_value = bc.srgb_to_linear(0xFFB347)
+    bsdf.inputs["Emission Strength"].default_value = 0.08
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    cb.add_mat("window_glow", mat)
+
+
 def build_cottage() -> None:
     bc.reset_scene()
     cb = bc.CraftBuilder("BLD_COTTAGE", seed=201)
+    add_window_glow_material(cb, "BLD_COTTAGE")
 
     w, d, wall_h = 5.0, 5.4, 2.8
     plinth_h = 0.72
@@ -115,7 +133,7 @@ def build_cottage() -> None:
 
     # Front round timber gable attic window (-Y front!)
     rw_y = -d * 0.5 - 0.06
-    cb.cyl(0.46, 0.46, 0.1, 16, (0, rw_y + 0.04, eave_z + 1.18), GLASS, rot=(math.pi * 0.5, 0, 0), slot="painted")
+    cb.cyl(0.46, 0.46, 0.1, 16, (0, rw_y + 0.04, eave_z + 1.18), GLASS, rot=(math.pi * 0.5, 0, 0), slot="window_glow")
     cb.torus(0.48, 0.09, 16, 8, (0, rw_y - 0.02, eave_z + 1.18), TIMBER, rot=(math.pi * 0.5, 0, 0))
     cb.box((0.08, 0.12, 0.94), (0, rw_y - 0.02, eave_z + 1.18), TIMBER, bevel=0.015)
     cb.box((0.94, 0.12, 0.08), (0, rw_y - 0.02, eave_z + 1.18), TIMBER, bevel=0.015)
@@ -131,12 +149,12 @@ def build_cottage() -> None:
     for sx in (-0.66, 0.66):
         cb.box((0.18, 0.22, 1.98), (sx, dy - 0.06, 1.44), TIMBER, bevel=0.02)
 
-    # Framed 4-pane mullioned windows (2 front, 1 each side, 1 back).
-    bc.add_mullion_window(cb, 0.88, 0.96, (-1.62, dy - 0.02, 1.65), 0.0, TIMBER, GLASS)
-    bc.add_mullion_window(cb, 0.88, 0.96, (1.62, dy - 0.02, 1.65), 0.0, TIMBER, GLASS)
-    bc.add_mullion_window(cb, 0.92, 0.96, (w * 0.5 + 0.02, 0.0, 1.7), math.pi * 0.5, TIMBER, GLASS)
-    bc.add_mullion_window(cb, 0.92, 0.96, (-w * 0.5 - 0.02, 0.0, 1.7), -math.pi * 0.5, TIMBER, GLASS)
-    bc.add_mullion_window(cb, 0.96, 0.98, (0.0, d * 0.5 + 0.02, 1.7), math.pi, TIMBER, GLASS)
+    # Framed 4-pane mullioned windows (2 front, 1 each side, 1 back) using night-lit window_glow slot.
+    bc.add_mullion_window(cb, 0.88, 0.96, (-1.62, dy - 0.02, 1.65), 0.0, TIMBER, GLASS, "window_glow")
+    bc.add_mullion_window(cb, 0.88, 0.96, (1.62, dy - 0.02, 1.65), 0.0, TIMBER, GLASS, "window_glow")
+    bc.add_mullion_window(cb, 0.92, 0.96, (w * 0.5 + 0.02, 0.0, 1.7), math.pi * 0.5, TIMBER, GLASS, "window_glow")
+    bc.add_mullion_window(cb, 0.92, 0.96, (-w * 0.5 - 0.02, 0.0, 1.7), -math.pi * 0.5, TIMBER, GLASS, "window_glow")
+    bc.add_mullion_window(cb, 0.96, 0.98, (0.0, d * 0.5 + 0.02, 1.7), math.pi, TIMBER, GLASS, "window_glow")
 
     # Tall cobblestone chimney rising on left slope (-X, +Y).
     cx, cy = -1.78, 0.85
@@ -176,6 +194,7 @@ def build_cottage() -> None:
 def build_bakery() -> None:
     bc.reset_scene()
     cb = bc.CraftBuilder("BLD_BAKERY", seed=202)
+    add_window_glow_material(cb, "BLD_BAKERY")
 
     w, d, wall_h = 5.4, 5.4, 2.95
     plinth_h = 0.68
@@ -262,7 +281,7 @@ def build_bakery() -> None:
     cb.box((0.36, 0.06, 0.06), (2.28, dy - 0.18, 2.15), IRON, slot="metal")
 
     # Upper gable 4-pane window + wooden flower box with colorful blossoms!
-    bc.add_mullion_window(cb, 0.92, 0.92, (0, dy - 0.02, eave_z + 1.15), 0.0, TIMBER, GLASS)
+    bc.add_mullion_window(cb, 0.92, 0.92, (0, dy - 0.02, eave_z + 1.15), 0.0, TIMBER, GLASS, "window_glow")
     cb.box((1.22, 0.34, 0.28), (0, dy - 0.18, eave_z + 0.58), TIMBER, bevel=0.02)
     for fi in range(6):
         fx = -0.45 + fi * 0.18
@@ -282,9 +301,9 @@ def build_bakery() -> None:
     )
 
     # Side & rear windows
-    bc.add_mullion_window(cb, 0.92, 0.96, (w * 0.5 + 0.02, -1.1, 1.72), math.pi * 0.5, TIMBER, GLASS)
-    bc.add_mullion_window(cb, 0.92, 0.96, (-w * 0.5 - 0.02, 0.6, 1.72), -math.pi * 0.5, TIMBER, GLASS)
-    bc.add_mullion_window(cb, 0.95, 0.95, (0.0, d * 0.5 + 0.02, 1.72), math.pi, TIMBER, GLASS)
+    bc.add_mullion_window(cb, 0.92, 0.96, (w * 0.5 + 0.02, -1.1, 1.72), math.pi * 0.5, TIMBER, GLASS, "window_glow")
+    bc.add_mullion_window(cb, 0.92, 0.96, (-w * 0.5 - 0.02, 0.6, 1.72), -math.pi * 0.5, TIMBER, GLASS, "window_glow")
+    bc.add_mullion_window(cb, 0.95, 0.95, (0.0, d * 0.5 + 0.02, 1.72), math.pi, TIMBER, GLASS, "window_glow")
 
     # Attached domed brick bread oven annex (+X right side) with radiating arch bricks & firewood!
     ox, oy = w * 0.5 + 1.05, 0.85

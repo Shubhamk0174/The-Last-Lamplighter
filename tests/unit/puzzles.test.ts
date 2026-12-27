@@ -12,29 +12,36 @@ import {
 } from '../../src/puzzles/puzzleLogic';
 
 describe('puzzleLogic', () => {
-  it('routes Chapel mirror beams cleanly from scrambled state to solved state', () => {
+  it('routes Chapel 4-mirror beams (M0 Sanctuary + M1..M3) from scrambled state to solved state', () => {
     const start = computeChapelBeams(CHAPEL_INITIAL_ANGLES);
     expect(start.entryLit).toBe(true);
+    expect(start.m0ToM1).toBe(false);
     expect(start.m1ToM2).toBe(false);
     expect(start.solved).toBe(false);
 
-    // Rotate mirror 1 from 1 -> 2 -> 3 -> 0 (catches light, passes to M2)
+    // Rotate Sanctuary Mirror M0 inside the ruin from 2 -> 3 -> 0 (sends moonbeam out doorway to M1)
     let angles = rotateMirror(CHAPEL_INITIAL_ANGLES, 0);
     angles = rotateMirror(angles, 0);
-    angles = rotateMirror(angles, 0);
+    expect(computeChapelBeams(angles).m0ToM1).toBe(true);
+    expect(computeChapelBeams(angles).m1ToM2).toBe(false);
+
+    // Rotate mirror 1 from 1 -> 2 -> 3 -> 0 (passes to M2)
+    angles = rotateMirror(angles, 1);
+    angles = rotateMirror(angles, 1);
+    angles = rotateMirror(angles, 1);
     expect(computeChapelBeams(angles).m1ToM2).toBe(true);
     expect(computeChapelBeams(angles).m2ToM3).toBe(false);
 
     // Rotate mirror 2 from 2 -> 3 -> 0
-    angles = rotateMirror(angles, 1);
-    angles = rotateMirror(angles, 1);
+    angles = rotateMirror(angles, 2);
+    angles = rotateMirror(angles, 2);
     expect(computeChapelBeams(angles).m2ToM3).toBe(true);
     expect(computeChapelBeams(angles).solved).toBe(false);
 
     // Rotate mirror 3 from 1 -> 2 -> 3 -> 0
-    angles = rotateMirror(angles, 2);
-    angles = rotateMirror(angles, 2);
-    angles = rotateMirror(angles, 2);
+    angles = rotateMirror(angles, 3);
+    angles = rotateMirror(angles, 3);
+    angles = rotateMirror(angles, 3);
     expect(angles).toEqual(CHAPEL_SOLVED_ANGLES);
     const solved = computeChapelBeams(angles);
     expect(solved.m3ToL4).toBe(true);

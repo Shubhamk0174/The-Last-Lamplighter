@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export interface CrankHandleProxyHandle {
   readonly group: THREE.Group;
@@ -9,8 +10,9 @@ export interface CrankHandleProxyHandle {
 }
 
 /**
- * Simple procedural proxy for the missing windmill crank handle tucked beside
- * the Orchard Shed crates before Mira picks it up in Chapter 2 (`has_crank_handle = false`).
+ * Loads the Blender-authored `PROP_CRANK_HANDLE.glb` (slatted orchard apple crate +
+ * articulated forged `Pickup_Crank` iron square socket & twine-wrapped wooden grip).
+ * Once picked up, only `Pickup_Crank` and the soft pickup halo hide so the solid crate remains!
  */
 export function createCrankHandleProxy(
   scene: THREE.Scene,
@@ -19,110 +21,116 @@ export function createCrankHandleProxy(
   z: number,
 ): CrankHandleProxyHandle {
   const group = new THREE.Group();
-  group.name = 'CrankHandlePickupProxy';
+  group.name = 'CrankHandlePickup';
   group.position.set(x, y, z);
 
-  const geometries: THREE.BufferGeometry[] = [];
-  const materials: THREE.Material[] = [];
+  const ownedGeometries: THREE.BufferGeometry[] = [];
+  const ownedMaterials: THREE.Material[] = [];
 
-  const woodMat = new THREE.MeshStandardMaterial({
-    color: 0x8c5b32,
-    roughness: 0.78,
-    metalness: 0.05,
-  });
-  const ironMat = new THREE.MeshStandardMaterial({
-    color: 0x454d54,
-    roughness: 0.45,
-    metalness: 0.65,
-  });
-  const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xd9a84e,
-    emissive: 0xffae42,
-    emissiveIntensity: 0.45,
-    roughness: 0.35,
-    metalness: 0.55,
-  });
+  const ringGeom = new THREE.RingGeometry(0.46, 0.58, 28);
+  ringGeom.rotateX(-Math.PI * 0.5);
+  ownedGeometries.push(ringGeom);
   const ringMat = new THREE.MeshBasicMaterial({
     color: 0xffd070,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.48,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  materials.push(woodMat, ironMat, brassMat, ringMat);
-
-  // Floating L-shaped crank assembly resting low above a subtle pickup halo
-  const holder = new THREE.Group();
-  holder.position.y = 0.48;
-  group.add(holder);
-
-  const socketGeom = new THREE.BoxGeometry(0.14, 0.14, 0.14);
-  geometries.push(socketGeom);
-  const socket = new THREE.Mesh(socketGeom, ironMat);
-  socket.castShadow = true;
-  holder.add(socket);
-
-  const armGeom = new THREE.BoxGeometry(0.46, 0.07, 0.08);
-  geometries.push(armGeom);
-  const arm = new THREE.Mesh(armGeom, ironMat);
-  arm.position.set(0.22, 0, 0);
-  arm.castShadow = true;
-  holder.add(arm);
-
-  const gripGeom = new THREE.CylinderGeometry(0.055, 0.06, 0.28, 8);
-  gripGeom.rotateX(Math.PI * 0.5);
-  geometries.push(gripGeom);
-  const grip = new THREE.Mesh(gripGeom, woodMat);
-  grip.position.set(0.42, 0, 0.16);
-  grip.castShadow = true;
-  holder.add(grip);
-
-  const collarGeom = new THREE.CylinderGeometry(0.068, 0.068, 0.05, 8);
-  collarGeom.rotateX(Math.PI * 0.5);
-  geometries.push(collarGeom);
-  const collar = new THREE.Mesh(collarGeom, brassMat);
-  collar.position.set(0.42, 0, 0.04);
-  holder.add(collar);
-
-  // Crate plinth tucked under the floating crank handle so it reads cleanly in the orchard
-  const crateGeom = new THREE.BoxGeometry(0.56, 0.34, 0.52);
-  geometries.push(crateGeom);
-  const crate = new THREE.Mesh(crateGeom, woodMat);
-  crate.position.y = 0.17;
-  crate.castShadow = true;
-  crate.receiveShadow = true;
-  group.add(crate);
-
-  const ringGeom = new THREE.RingGeometry(0.38, 0.5, 24);
-  ringGeom.rotateX(-Math.PI * 0.5);
-  geometries.push(ringGeom);
+  ownedMaterials.push(ringMat);
   const ring = new THREE.Mesh(ringGeom, ringMat);
   ring.position.y = 0.03;
   group.add(ring);
 
   scene.add(group);
+
+  let pickupMesh: THREE.Object3D | null = null;
+  let mixer: THREE.AnimationMixer | null = null;
+  let pendingVisible = true;
+  let disposed = false;
   let t = 0;
+
+  const loader = new GLTFLoader();
+  void loader
+    .loadAsync('./assets/models/PROP_CRANK_HANDLE.glb')
+    .then((gltf) => {
+      if (disposed) {
+        gltf.scene.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          (obj.geometry as THREE.BufferGeometry).dispose();
+          const m: unknown = obj.material;
+          if (Array.isArray(m)) {
+            m.forEach((mat) => {
+              if (mat instanceof THREE.Material) mat.dispose();
+            });
+          } else if (m instanceof THREE.Material) {
+            m.dispose();
+          }
+        });
+        return;
+      }
+
+      const model = gltf.scene;
+      model.traverse((obj) => {
+        if (obj.name.startsWith('Pickup_Crank')) {
+          pickupMesh = obj;
+        }
+        if (!(obj instanceof THREE.Mesh)) return;
+        obj.castShadow = false;
+        obj.receiveShadow = true;
+        ownedGeometries.push(obj.geometry as THREE.BufferGeometry);
+        const rawMat: unknown = obj.material;
+        const mats: unknown[] = Array.isArray(rawMat) ? rawMat : [rawMat];
+        for (const mat of mats) {
+          if (mat instanceof THREE.Material) ownedMaterials.push(mat as THREE.Material);
+        }
+      });
+
+      if (pickupMesh) {
+        pickupMesh.visible = pendingVisible;
+      }
+      ring.visible = pendingVisible;
+      group.add(model);
+
+      if (gltf.animations.length > 0) {
+        const clip =
+          gltf.animations.find((c) => c.name === 'IdleFloat') ?? gltf.animations[0];
+        if (clip) {
+          mixer = new THREE.AnimationMixer(model);
+          const action = mixer.clipAction(clip);
+          action.setLoop(THREE.LoopRepeat, Number.POSITIVE_INFINITY);
+          action.play();
+        }
+      }
+    })
+    .catch((err: unknown) => {
+      console.warn('[CrankHandleProxy] Failed to load PROP_CRANK_HANDLE.glb:', err);
+    });
 
   return {
     group,
     position: { x, y, z },
     setVisible(visible: boolean): void {
-      group.visible = visible;
+      pendingVisible = visible;
+      ring.visible = visible;
+      if (pickupMesh) {
+        pickupMesh.visible = visible;
+      }
     },
     update(dt: number): void {
-      if (!group.visible) return;
+      if (!pendingVisible) return;
       t += dt;
-      holder.position.y = 0.52 + Math.sin(t * 2.4) * 0.06;
-      holder.rotation.y = t * 0.9;
-      brassMat.emissiveIntensity = 0.4 + Math.sin(t * 3.2) * 0.25;
-      const pulse = 1 + Math.sin(t * 2.6) * 0.09;
+      mixer?.update(dt);
+      const pulse = 1 + Math.sin(t * 2.6) * 0.08;
       ring.scale.set(pulse, pulse, 1);
-      ringMat.opacity = 0.36 + Math.sin(t * 2.6) * 0.16;
+      ringMat.opacity = 0.34 + Math.sin(t * 2.6) * 0.16;
     },
     dispose(): void {
+      disposed = true;
+      mixer?.stopAllAction();
       group.parent?.remove(group);
-      for (const g of geometries) g.dispose();
-      for (const m of materials) m.dispose();
+      for (const g of ownedGeometries) g.dispose();
+      for (const m of ownedMaterials) m.dispose();
     },
   };
 }

@@ -1,5 +1,3 @@
-import type { EndingChoice } from './storyFlags';
-
 export interface EndingUiElements {
   root: HTMLElement;
   badge: HTMLElement;
@@ -10,35 +8,21 @@ export interface EndingUiElements {
   playAgainBtn: HTMLButtonElement;
 }
 
-const ENDINGS: Record<
-  Exclude<EndingChoice, 'none'>,
-  { badge: string; title: string; body: string; epilogue: string; bg: string }
-> = {
-  home: {
-    badge: 'Ending · One',
-    title: 'The Light Kept Home',
-    body: 'His outline flickers pale and thin beside your coat. Yet his hand sits warm on the brass pole.',
-    epilogue:
-      'In the square, Nila lays an extra mug on the sill. Neither of you says whose it is, though everyone remembers.',
-    bg: 'radial-gradient(ellipse at 50% 35%, rgba(245, 192, 92, 0.25) 0%, rgba(28, 22, 16, 0.96) 65%, #0a0908 100%)',
-  },
-  rest: {
-    badge: 'Ending · Two',
-    title: 'The Quiet Morning',
-    body: 'He turns into slow golden dust that climbs the beam and settles across the calm bay.',
-    epilogue:
-      'The fog drifts far out past the buoy. On the pier, Wick curls quietly on the warm brass cage.',
-    bg: 'radial-gradient(ellipse at 50% 35%, rgba(140, 194, 224, 0.24) 0%, rgba(16, 24, 32, 0.96) 65%, #080c10 100%)',
-  },
+const DAWN_ENDING = {
+  badge: 'Sagar Deep',
+  title: 'Morning Returns',
+  body: "Hari Dada's watch is over. His spirit is free, and daylight is back on the water.",
+  epilogue: 'The harbour boat clears the headland and comes home.',
 };
 
 /**
- * Displays either of the two equal ending title cards without framing either choice
- * as "right" or "wrong".
+ * Displays the single unified epilogue card as a lightweight translucent banner
+ * over the live sunlit 3D world so the sunrise sky & returning ship stay in full view.
  */
 export class EndingOverlay {
   private readonly ui: EndingUiElements;
   private open = false;
+  private autoHideTimerId: number | null = null;
 
   constructor(
     ui: EndingUiElements,
@@ -60,19 +44,34 @@ export class EndingOverlay {
     return this.open;
   }
 
-  show(choice: Exclude<EndingChoice, 'none'>): void {
-    const def = ENDINGS[choice];
-    this.ui.root.style.background = def.bg;
-    this.ui.badge.textContent = def.badge;
-    this.ui.title.textContent = def.title;
-    this.ui.body.textContent = def.body;
-    this.ui.epilogue.textContent = def.epilogue;
+  show(autoHideMs?: number): void {
+    if (this.autoHideTimerId !== null) {
+      window.clearTimeout(this.autoHideTimerId);
+      this.autoHideTimerId = null;
+    }
+    this.ui.badge.textContent = DAWN_ENDING.badge;
+    this.ui.title.textContent = DAWN_ENDING.title;
+    this.ui.body.textContent = DAWN_ENDING.body;
+    this.ui.epilogue.textContent = DAWN_ENDING.epilogue;
     this.open = true;
     this.ui.root.classList.remove('hidden');
+    // Force a reflow so transition animates smoothly from opacity 0 -> 1.
+    this.ui.root.getBoundingClientRect();
     this.ui.root.classList.add('visible');
+
+    if (autoHideMs && autoHideMs > 0) {
+      this.autoHideTimerId = window.setTimeout(() => {
+        this.autoHideTimerId = null;
+        this.close();
+      }, autoHideMs);
+    }
   }
 
   close(): void {
+    if (this.autoHideTimerId !== null) {
+      window.clearTimeout(this.autoHideTimerId);
+      this.autoHideTimerId = null;
+    }
     if (!this.open) return;
     this.open = false;
     this.ui.root.classList.remove('visible');

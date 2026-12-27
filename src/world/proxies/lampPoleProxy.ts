@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export interface LampPoleProxyHandle {
   readonly group: THREE.Group;
@@ -9,75 +10,102 @@ export interface LampPoleProxyHandle {
 }
 
 /**
- * Simple procedural proxy for Elian's lamp pole pickup resting beside the Village Square well
- * before Mira picks it up in Chapter 1 (`has_lamp_pole = false`).
+ * Loads the Blender-authored `PROP_LAMP_POLE.glb` (Hari Dada's ash wood lamp pole with
+ * helical leather grip, brass collars, S-scroll bracket & swaying diya cage) leaning
+ * beside the Village Square well until Meera picks it up in Chapter 1.
  */
-export function createLampPoleProxy(scene: THREE.Scene, x: number, y: number, z: number): LampPoleProxyHandle {
+export function createLampPoleProxy(
+  scene: THREE.Scene,
+  x: number,
+  y: number,
+  z: number,
+): LampPoleProxyHandle {
   const group = new THREE.Group();
-  group.name = 'LampPolePickupProxy';
+  group.name = 'LampPolePickup';
   group.position.set(x, y, z);
 
-  const geometries: THREE.BufferGeometry[] = [];
-  const materials: THREE.Material[] = [];
+  const ownedGeometries: THREE.BufferGeometry[] = [];
+  const ownedMaterials: THREE.Material[] = [];
 
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6f4b2c, roughness: 0.88, metalness: 0.04 });
-  const ironMat = new THREE.MeshStandardMaterial({ color: 0x3b4248, roughness: 0.55, metalness: 0.45 });
-  const emberMat = new THREE.MeshStandardMaterial({
-    color: 0xffe4a0,
-    emissive: 0xffae42,
-    emissiveIntensity: 1.5,
-    roughness: 0.3,
-  });
-  const beaconRingMat = new THREE.MeshBasicMaterial({
+  const ringGeom = new THREE.RingGeometry(0.32, 0.44, 24);
+  ringGeom.rotateX(-Math.PI * 0.5);
+  ownedGeometries.push(ringGeom);
+  const ringMat = new THREE.MeshBasicMaterial({
     color: 0xffd070,
     transparent: true,
     opacity: 0.5,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  materials.push(woodMat, ironMat, emberMat, beaconRingMat);
-
-  // Tilted wooden shepherd's-crook staff leaning slightly against the well edge
-  const staffHolder = new THREE.Group();
-  staffHolder.rotation.z = 0.22;
-  group.add(staffHolder);
-
-  const shaftGeom = new THREE.CylinderGeometry(0.025, 0.032, 1.55, 7);
-  geometries.push(shaftGeom);
-  const shaft = new THREE.Mesh(shaftGeom, woodMat);
-  shaft.position.y = 0.775;
-  shaft.castShadow = true;
-  staffHolder.add(shaft);
-
-  const armGeom = new THREE.BoxGeometry(0.28, 0.036, 0.036);
-  geometries.push(armGeom);
-  const arm = new THREE.Mesh(armGeom, woodMat);
-  arm.position.set(0.11, 1.48, 0);
-  arm.castShadow = true;
-  staffHolder.add(arm);
-
-  const capGeom = new THREE.ConeGeometry(0.1, 0.075, 4);
-  geometries.push(capGeom);
-  const cap = new THREE.Mesh(capGeom, ironMat);
-  cap.position.set(0.22, 1.38, 0);
-  cap.rotation.y = Math.PI * 0.25;
-  staffHolder.add(cap);
-
-  const bulbGeom = new THREE.OctahedronGeometry(0.068, 0);
-  geometries.push(bulbGeom);
-  const bulb = new THREE.Mesh(bulbGeom, emberMat);
-  bulb.position.set(0.22, 1.29, 0);
-  staffHolder.add(bulb);
-
-  const ringGeom = new THREE.RingGeometry(0.32, 0.42, 24);
-  ringGeom.rotateX(-Math.PI * 0.5);
-  geometries.push(ringGeom);
-  const ring = new THREE.Mesh(ringGeom, beaconRingMat);
+  ownedMaterials.push(ringMat);
+  const ring = new THREE.Mesh(ringGeom, ringMat);
   ring.position.y = 0.03;
   group.add(ring);
 
+  const tiltHolder = new THREE.Group();
+  tiltHolder.rotation.z = 0.14;
+  group.add(tiltHolder);
+
   scene.add(group);
+
+  let mixer: THREE.AnimationMixer | null = null;
+  let emberMats: THREE.MeshStandardMaterial[] = [];
+  let disposed = false;
   let t = 0;
+
+  const loader = new GLTFLoader();
+  void loader
+    .loadAsync('./assets/models/PROP_LAMP_POLE.glb')
+    .then((gltf) => {
+      if (disposed) {
+        gltf.scene.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          (obj.geometry as THREE.BufferGeometry).dispose();
+          const m: unknown = obj.material;
+          if (Array.isArray(m)) {
+            m.forEach((mat) => {
+              if (mat instanceof THREE.Material) mat.dispose();
+            });
+          } else if (m instanceof THREE.Material) {
+            m.dispose();
+          }
+        });
+        return;
+      }
+
+      const model = gltf.scene;
+      emberMats = [];
+      model.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        obj.castShadow = false;
+        obj.receiveShadow = true;
+        ownedGeometries.push(obj.geometry as THREE.BufferGeometry);
+        const rawMat: unknown = obj.material;
+        const mats: unknown[] = Array.isArray(rawMat) ? rawMat : [rawMat];
+        for (const mat of mats) {
+          if (mat instanceof THREE.Material) ownedMaterials.push(mat as THREE.Material);
+          if (mat instanceof THREE.MeshStandardMaterial && mat.emissive.getHex() !== 0) {
+            emberMats.push(mat);
+          }
+        }
+      });
+
+      tiltHolder.add(model);
+
+      if (gltf.animations.length > 0) {
+        const clip =
+          gltf.animations.find((c) => c.name === 'IdleSway') ?? gltf.animations[0];
+        if (clip) {
+          mixer = new THREE.AnimationMixer(model);
+          const action = mixer.clipAction(clip);
+          action.setLoop(THREE.LoopRepeat, Number.POSITIVE_INFINITY);
+          action.play();
+        }
+      }
+    })
+    .catch((err: unknown) => {
+      console.warn('[LampPoleProxy] Failed to load PROP_LAMP_POLE.glb:', err);
+    });
 
   return {
     group,
@@ -88,15 +116,21 @@ export function createLampPoleProxy(scene: THREE.Scene, x: number, y: number, z:
     update(dt: number): void {
       if (!group.visible) return;
       t += dt;
-      emberMat.emissiveIntensity = 1.35 + Math.sin(t * 3.4) * 0.3;
+      mixer?.update(dt);
+      const glow = 1.35 + Math.sin(t * 3.4) * 0.28;
+      for (const em of emberMats) {
+        em.emissiveIntensity = glow;
+      }
       const pulse = 1 + Math.sin(t * 2.5) * 0.08;
       ring.scale.set(pulse, pulse, 1);
-      beaconRingMat.opacity = 0.38 + Math.sin(t * 2.5) * 0.14;
+      ringMat.opacity = 0.36 + Math.sin(t * 2.5) * 0.14;
     },
     dispose(): void {
+      disposed = true;
+      mixer?.stopAllAction();
       group.parent?.remove(group);
-      for (const g of geometries) g.dispose();
-      for (const m of materials) m.dispose();
+      for (const g of ownedGeometries) g.dispose();
+      for (const m of ownedMaterials) m.dispose();
     },
   };
 }

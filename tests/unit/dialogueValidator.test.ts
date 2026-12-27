@@ -3,10 +3,28 @@ import rawDialogue from '../../src/data/dialogue.json';
 import { validateDialogueFile, type DialogueFile } from '../../src/story/dialogueValidator';
 
 describe('dialogueValidator', () => {
-  it('accepts src/data/dialogue.json with zero errors', () => {
-    const result = validateDialogueFile(rawDialogue as DialogueFile);
+  it('accepts src/data/dialogue.json with zero errors and zero dead nodes', () => {
+    const result = validateDialogueFile(rawDialogue);
     expect(result.errors).toEqual([]);
     expect(result.valid).toBe(true);
+  });
+
+  it('uses Indian Sagar Deep names and en-IN spellings with zero legacy names', () => {
+    const serialized = JSON.stringify(rawDialogue);
+    for (const legacy of ['Bram', 'Nila', 'Pip', 'Elian', 'Wick', 'Hollowmere', 'Mira']) {
+      expect(serialized, `legacy name "${legacy}" removed`).not.toContain(legacy);
+    }
+    for (const name of [
+      'Govind Kaka',
+      'Kavita Didi',
+      'Karan',
+      'Hari Dada',
+      'Meera',
+      'Jugnu',
+      'Sagar Deep',
+    ]) {
+      expect(serialized, `expected "${name}" present`).toContain(name);
+    }
   });
 
   it('flags missing dialogue IDs, unreachable nodes, and unknown flags', () => {
@@ -14,15 +32,15 @@ describe('dialogueValidator', () => {
       entryPoints: ['start'],
       nodes: {
         start: {
-          speaker: 'Bram',
-          text: 'Hi.',
+          speaker: 'Govind Kaka',
+          text: 'Namaste.',
           next: 'does_not_exist',
           setFlags: { unknown_flag: true } as unknown as NonNullable<
             DialogueFile['nodes'][string]['setFlags']
           >,
         },
         orphan: {
-          speaker: 'Nila',
+          speaker: 'Kavita Didi',
           text: 'Never reached.',
         },
       },

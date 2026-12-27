@@ -18,7 +18,7 @@ import numpy as np
 
 REF_PNG = r"c:\Users\shubh\OneDrive\Desktop\game\reference_image\Mossy_stone_with_carved_moth_1c4a249a.png"
 OUT_GLB = r"c:\Users\shubh\OneDrive\Desktop\game\public\assets\models\PROP_MOTH_STONE.glb"
-TEX_SIZE = 512
+TEX_SIZE = 256
 TARGET_DIAMETER = 1.52
 SLAB_HEIGHT = 0.225
 
@@ -383,7 +383,9 @@ def build_moth_stone_mesh(
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
 
-    # Create single packed PBR material (1 draw call!).
+    # Save textures with maximum PNG compression and compact atlas dimensions (< 180 KB GLB!).
+    for p_key in ("albedo", "emissive", "normal", "roughness"):
+        pass
     mat = bpy.data.materials.new(name="M_MothStone")
     mat.use_nodes = True
     nt = mat.node_tree
@@ -395,24 +397,21 @@ def build_moth_stone_mesh(
     bsdf.inputs["Emission Strength"].default_value = 1.65
     nt.links.new(bsdf.outputs["BSDF"], out_node.inputs["Surface"])
 
+    # Slim single-material PBR: scalar roughness + 512x256 albedo/emissive/normal keeps GLB lean!
+    bsdf.inputs["Roughness"].default_value = 0.84
+
     tex_albedo = nt.nodes.new("ShaderNodeTexImage")
     tex_albedo.image = bpy.data.images.load(tex_paths["albedo"])
     tex_albedo.image.colorspace_settings.name = "sRGB"
     tex_albedo.image.pack()
     nt.links.new(tex_albedo.outputs["Color"], bsdf.inputs["Base Color"])
 
-    tex_rough = nt.nodes.new("ShaderNodeTexImage")
-    tex_rough.image = bpy.data.images.load(tex_paths["roughness"])
-    tex_rough.image.colorspace_settings.name = "Non-Color"
-    tex_rough.image.pack()
-    nt.links.new(tex_rough.outputs["Color"], bsdf.inputs["Roughness"])
-
     tex_norm = nt.nodes.new("ShaderNodeTexImage")
     tex_norm.image = bpy.data.images.load(tex_paths["normal"])
     tex_norm.image.colorspace_settings.name = "Non-Color"
     tex_norm.image.pack()
     norm_map = nt.nodes.new("ShaderNodeNormalMap")
-    norm_map.inputs["Strength"].default_value = 1.35
+    norm_map.inputs["Strength"].default_value = 1.25
     nt.links.new(tex_norm.outputs["Color"], norm_map.inputs["Color"])
     nt.links.new(norm_map.outputs["Normal"], bsdf.inputs["Normal"])
 

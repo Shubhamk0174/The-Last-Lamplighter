@@ -102,51 +102,52 @@ export function createMiraCharacter(): AssetHandle {
   }
 
   // ── Yellow A-Line Hooded Raincoat Body (LatheGeometry silhouette!) ───────
+  // Keep jitter at 0 and widen Z slightly so moving legs & front trim never flicker/clip!
   const coatProfile: [number, number][] = [
-    [0.01, 0.37],
-    [0.245, 0.37],
-    [0.255, 0.41],
-    [0.228, 0.58],
-    [0.195, 0.78],
+    [0.01, 0.38],
+    [0.248, 0.38],
+    [0.256, 0.42],
+    [0.228, 0.59],
+    [0.196, 0.79],
     [0.175, 0.91],
     [0.135, 0.97],
     [0.01, 0.97],
   ];
-  c.lathe(coatProfile, 16, coat, {
+  c.lathe(coatProfile, 18, coat, {
     bucket: 'painted',
-    scale: [1.04, 1.0, 0.88],
-    aoBaseY: 0.37,
+    scale: [1.04, 1.0, 0.94],
+    aoBaseY: 0.38,
     aoHeight: 0.24,
-    aoStrength: 0.18,
-    jitter: 0.02,
+    aoStrength: 0.16,
   });
 
   // Center-front overlapping coat placket + split shadow + 3 golden-brown buttons!
-  c.beveledBox(0.068, 0.54, 0.028, 0.006, coatLight, {
+  // Positioned cleanly proud of the sloped coat surface (coat front Z = 0.240 at y=0.42 -> 0.165 at y=0.91).
+  c.beveledBox(0.068, 0.51, 0.026, 0.005, coatLight, {
     bucket: 'painted',
-    position: [0, 0.66, 0.19],
-    rotation: [-0.14, 0, 0],
+    position: [0, 0.665, 0.208],
+    rotation: [-0.145, 0, 0],
   });
-  c.box(0.008, 0.52, 0.032, 0x9b6d20, {
-    position: [-0.016, 0.655, 0.194],
-    rotation: [-0.14, 0, 0],
+  c.box(0.008, 0.49, 0.008, 0x9b6d20, {
+    position: [-0.016, 0.662, 0.222],
+    rotation: [-0.145, 0, 0],
   });
   for (let bi = 0; bi < 3; bi += 1) {
     const by = 0.82 - bi * 0.125;
-    const bz = 0.168 + bi * 0.02;
-    c.cyl(0.017, 0.017, 0.018, 8, 0x9e6c24, {
+    const bz = 0.198 + bi * 0.0185;
+    c.cyl(0.017, 0.017, 0.016, 8, 0x9e6c24, {
       bucket: 'painted',
       position: [0.012, by, bz],
-      rotation: [Math.PI * 0.5 - 0.14, 0, 0],
+      rotation: [Math.PI * 0.5 - 0.145, 0, 0],
     });
   }
 
-  // Angled side slash welt pockets on lower front skirt.
+  // Angled side slash welt pockets sitting cleanly outside the lower front skirt.
   for (const sx of [-1, 1] as const) {
-    c.beveledBox(0.028, 0.115, 0.032, 0.006, coatLight, {
+    c.beveledBox(0.028, 0.112, 0.028, 0.005, coatLight, {
       bucket: 'painted',
-      position: [sx * 0.165, 0.57, 0.155],
-      rotation: [-0.14, sx * 0.65, sx * 0.28],
+      position: [sx * 0.172, 0.575, 0.178],
+      rotation: [-0.145, sx * 0.65, sx * 0.26],
     });
   }
 
@@ -185,13 +186,12 @@ export function createMiraCharacter(): AssetHandle {
 
   // Long front draped scarf tail hanging down her left chest (+X).
   const addScarfTail = (x: number, len: number, zOff: number, rotZ: number, hex: number): void => {
-    c.beveledBox(0.088, len, 0.028, 0.008, hex, {
-      position: [x, 0.93 - len * 0.5, 0.165 + zOff],
+    c.beveledBox(0.088, len, 0.026, 0.007, hex, {
+      position: [x, 0.93 - len * 0.5, 0.218 + zOff],
       rotation: [-0.15, 0, rotZ],
-      jitter: 0.022,
     });
     const bottomY = 0.93 - len - 0.018;
-    const bottomZ = 0.165 + zOff + Math.sin(0.15) * (len * 0.5);
+    const bottomZ = 0.218 + zOff + Math.sin(0.15) * (len * 0.5);
     for (let fi = 0; fi < 5; fi += 1) {
       const fx = x + (fi - 2) * 0.018 + Math.sin(rotZ) * (len * 0.5);
       c.cyl(0.006, 0.005, 0.052, 4, hex, {
@@ -204,14 +204,15 @@ export function createMiraCharacter(): AssetHandle {
   addScarfTail(0.015, 0.24, 0.0, -0.05, scarfDark);
 
   // ── Crossbody Strap + Detailed Miniature Leather Satchel (left hip +X) ───
+  // Front strap runs cleanly proud of coat and tucked underneath the teal scarf tails.
   c.tube(
     [
-      new THREE.Vector3(-0.11, 0.93, 0.095),
-      new THREE.Vector3(0.04, 0.78, 0.185),
-      new THREE.Vector3(0.195, 0.63, 0.125),
-      new THREE.Vector3(0.24, 0.57, 0.02),
+      new THREE.Vector3(-0.11, 0.93, 0.115),
+      new THREE.Vector3(0.04, 0.78, 0.192),
+      new THREE.Vector3(0.205, 0.63, 0.15),
+      new THREE.Vector3(0.27, 0.565, 0.03),
     ],
-    0.018,
+    0.014,
     10,
     5,
     ASSET_PALETTE.leather,
@@ -219,11 +220,11 @@ export function createMiraCharacter(): AssetHandle {
   );
   c.tube(
     [
-      new THREE.Vector3(-0.11, 0.93, 0.095),
-      new THREE.Vector3(-0.1, 0.94, -0.08),
-      new THREE.Vector3(0.06, 0.76, -0.185),
-      new THREE.Vector3(0.215, 0.61, -0.11),
-      new THREE.Vector3(0.24, 0.57, 0.02),
+      new THREE.Vector3(-0.11, 0.93, -0.105),
+      new THREE.Vector3(-0.095, 0.915, -0.155),
+      new THREE.Vector3(0.06, 0.76, -0.218),
+      new THREE.Vector3(0.228, 0.61, -0.148),
+      new THREE.Vector3(0.27, 0.565, 0.03),
     ],
     0.018,
     12,
@@ -235,8 +236,8 @@ export function createMiraCharacter(): AssetHandle {
   // Reusable satchel mesh scaled cleanly on Mira's hip (+X side!).
   const hipSatchel = new THREE.Group();
   hipSatchel.name = 'HipSatchel';
-  hipSatchel.position.set(0.265, 0.44, 0.01);
-  hipSatchel.rotation.set(0.06, Math.PI * 0.5, -0.12);
+  hipSatchel.position.set(0.295, 0.455, 0.01);
+  hipSatchel.rotation.set(0.06, Math.PI * 0.5, -0.14);
   hipSatchel.scale.setScalar(0.46);
   c.root.add(hipSatchel);
   buildSatchelParts(c, hipSatchel);

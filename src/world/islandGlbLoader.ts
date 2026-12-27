@@ -108,21 +108,38 @@ export class IslandGlbLibrary {
     group.name = `Instanced_${id}`;
     const composed = new THREE.Matrix4();
 
-    for (let pi = 0; pi < asset.parts.length; pi += 1) {
-      const part = asset.parts[pi];
-      if (!part) continue;
-      const inst = new THREE.InstancedMesh(part.geometry, part.material, matrices.length);
-      inst.castShadow = castShadow;
-      inst.receiveShadow = receiveShadow;
-      inst.name = `${id}_Part${pi}`;
-      for (let i = 0; i < matrices.length; i += 1) {
-        const m = matrices[i];
-        if (!m) continue;
-        composed.multiplyMatrices(m, part.localMatrix);
-        inst.setMatrixAt(i, composed);
+    // Split larger scatter clusters into 4 spatial quadrants with exact bounding spheres
+    // so Three.js frustum culling skips off-screen instances with ZERO asset degradation!
+    const chunks: THREE.Matrix4[][] =
+      matrices.length >= 6 ? [[], [], [], []] : [matrices];
+    if (chunks.length === 4) {
+      for (const m of matrices) {
+        const e = m.elements;
+        const qi = (e[12] >= 0 ? 1 : 0) + (e[14] >= 5 ? 2 : 0);
+        chunks[qi]?.push(m);
       }
-      inst.instanceMatrix.needsUpdate = true;
-      group.add(inst);
+    }
+
+    for (let ci = 0; ci < chunks.length; ci += 1) {
+      const bucket = chunks[ci];
+      if (!bucket || bucket.length === 0) continue;
+      for (let pi = 0; pi < asset.parts.length; pi += 1) {
+        const part = asset.parts[pi];
+        if (!part) continue;
+        const inst = new THREE.InstancedMesh(part.geometry, part.material, bucket.length);
+        inst.castShadow = castShadow;
+        inst.receiveShadow = receiveShadow;
+        inst.name = `${id}_Q${ci}_Part${pi}`;
+        for (let i = 0; i < bucket.length; i += 1) {
+          const m = bucket[i];
+          if (!m) continue;
+          composed.multiplyMatrices(m, part.localMatrix);
+          inst.setMatrixAt(i, composed);
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        inst.computeBoundingSphere();
+        group.add(inst);
+      }
     }
 
     return group;

@@ -58,7 +58,7 @@ export interface BoundaryAssetHandles {
  *  - `marsh-barricade`: Mossy rock clusters, gnarled driftwood stakes & shoreline reeds
  *  - `cliff-rocks`: Stacked coastal granite boulder ridges (NAT_ROCK_SET.glb)
  *
- * Physics colliders stay continuous & >= 3.4 m tall so no locked zone can be bypassed or jumped over.
+ * Physics colliders match natural jump-proof heights (1.85–2.5 m) so no locked zone can be bypassed or jumped over.
  */
 export function buildBoundaryAssets(
   physics: PhysicsWorld,
@@ -120,7 +120,28 @@ export function buildBoundaryAssets(
       });
       unsafeColliderHandles.add(col.handle);
 
-      if (wall.id === 'wall-pond-seam') continue;
+      if (wall.id === 'wall-pond-seam') {
+        // Dress the pond seam with visible mossy shoreline boulders & reed tufts (zero invisible wall!)
+        const segSteps = Math.max(2, Math.ceil(len / 2.2));
+        for (let k = 0; k < segSteps; k += 1) {
+          const t = (k + 0.5) / segSteps;
+          const bx = a[0] + dx * t;
+          const bz = a[1] + dz * t;
+          dummy.position.set(bx, WATER_LEVEL_Y - 0.55, bz);
+          dummy.rotation.set(0, hash(seed++) * Math.PI * 2, 0);
+          const sc = 0.72 + hash(seed++) * 0.28;
+          dummy.scale.set(sc * 1.1, sc * 1.15, sc * 0.9);
+          dummy.updateMatrix();
+          rockMatrices.push(dummy.matrix.clone());
+          for (let r = 0; r < 3; r += 1) {
+            const blade = new THREE.ConeGeometry(0.09, 0.95 + hash(seed++) * 0.35, 3).toNonIndexed();
+            blade.rotateZ((hash(seed++) - 0.5) * 0.22);
+            blade.translate(bx + (hash(seed++) - 0.5) * 1.1, WATER_LEVEL_Y + 0.35, bz + (hash(seed++) - 0.5) * 0.9);
+            pushColored(parts, blade, mossColors[Math.floor(hash(seed++) * mossColors.length)] ?? 0x4b6b34, tmpColor);
+          }
+        }
+        continue;
+      }
 
       switch (wall.style) {
         case 'dock-fence':
@@ -152,7 +173,7 @@ export function buildBoundaryAssets(
       flatShading: true,
     });
     const mesh = new THREE.Mesh(merged, mat);
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.name = 'IslandBoundaryWallsProcedural';
     proceduralGroup.add(mesh);
@@ -170,14 +191,14 @@ export function mountBoundaryGlbInstances(
   handles: BoundaryAssetHandles,
 ): void {
   if (handles.fenceMatrices.length > 0) {
-    const fences = glbLib.createInstancedGroup('PROP_FENCE', handles.fenceMatrices, true, true);
+    const fences = glbLib.createInstancedGroup('PROP_FENCE', handles.fenceMatrices, false, true);
     if (fences) {
       fences.name = 'BoundaryFences_GLB';
       targetGroup.add(fences);
     }
   }
   if (handles.rockMatrices.length > 0) {
-    const rocks = glbLib.createInstancedGroup('NAT_ROCK_SET', handles.rockMatrices, true, true);
+    const rocks = glbLib.createInstancedGroup('NAT_ROCK_SET', handles.rockMatrices, false, true);
     if (rocks) {
       rocks.name = 'BoundaryRocks_GLB';
       targetGroup.add(rocks);
@@ -239,10 +260,10 @@ function addDockFenceSegment(
       continue;
     }
 
-    // Low mossy harbor curb stone beneath the fence (0.36 m tall — never hides cottages!)
-    const curb = new THREE.BoxGeometry(0.62, 0.72, step + 0.14).toNonIndexed();
+    // Low mossy harbor curb stone beneath the fence (0.47 m above ground — never hides cottages!)
+    const curb = new THREE.BoxGeometry(0.62, 0.78, step + 0.14).toNonIndexed();
     curb.rotateY(yaw);
-    curb.translate(x, gy + 0.02, z);
+    curb.translate(x, gy + 0.08, z);
     pushColored(parts, curb, stoneColors[Math.floor(rng() * stoneColors.length)] ?? 0x868a83, tmpColor);
 
     // Occasional sturdy timber gatepost accent between spans
@@ -250,15 +271,15 @@ function addDockFenceSegment(
       const px = x - ux * step * 0.5;
       const pz = z - uz * step * 0.5;
       const pgy = sampleIslandHeight(px, pz);
-      const post = new THREE.CylinderGeometry(0.11, 0.13, 1.55, 6).toNonIndexed();
-      post.translate(px, pgy + 0.65, pz);
+      const post = new THREE.CylinderGeometry(0.11, 0.13, 1.72, 6).toNonIndexed();
+      post.translate(px, pgy + 0.78, pz);
       pushColored(parts, post, woodColors[Math.floor(rng() * woodColors.length)] ?? 0x62442c, tmpColor);
     }
 
-    // Instanced weathered wooden rail fence (PROP_FENCE.glb) atop curb
-    dummy.position.set(x, gy + 0.28, z);
+    // Instanced weathered wooden rail fence (PROP_FENCE.glb) atop curb (top ~1.68 m, matching 1.85 m collider)
+    dummy.position.set(x, gy + 0.32, z);
     dummy.rotation.set(0, fenceYaw, 0);
-    dummy.scale.set(step / 2.38, 1.05, 1.15);
+    dummy.scale.set(step / 2.38, 1.18, 1.15);
     dummy.updateMatrix();
     fenceMatrices.push(dummy.matrix.clone());
   }
@@ -308,7 +329,7 @@ function addDryStoneWallSegment(
       continue;
     }
 
-    const wallH = 1.25 + rng() * 0.22;
+    const wallH = 1.58 + rng() * 0.18;
     const w = Math.min(0.92, wall.thickness * 0.58);
 
     // Lower stone course (embedded 0.6 m into sloped ground)
@@ -383,7 +404,7 @@ function addHedgerowSegment(
       puff.rotateZ((rng() - 0.5) * 0.25);
       puff.translate(
         x + ux * off + (rng() - 0.5) * 0.22,
-        gy + 0.78 + rng() * 0.24,
+        gy + 0.90 + rng() * 0.22,
         z + uz * off + (rng() - 0.5) * 0.22,
       );
       pushColored(parts, puff, hedgeColors[Math.floor(rng() * hedgeColors.length)] ?? 0x3e6931, tmpColor);
@@ -429,7 +450,7 @@ function addMarshBarricadeSegment(
     const gy = sampleIslandHeight(x, z);
     if (gy < WATER_LEVEL_Y - 1.2) continue;
 
-    // Low double-rail weathered timber marsh fence with stout embedded posts (never cross-shaped)
+    // Triple-rail weathered timber marsh fence with stout embedded posts (never cross-shaped)
     const pOffset = subLen * 0.48;
     const ux = dx / len;
     const uz = dz / len;
@@ -437,13 +458,13 @@ function addMarshBarricadeSegment(
       const px = x + ux * pOffset * s;
       const pz = z + uz * pOffset * s;
       const pgy = sampleIslandHeight(px, pz);
-      const post = new THREE.CylinderGeometry(0.085, 0.11, 1.75, 5).toNonIndexed();
+      const post = new THREE.CylinderGeometry(0.085, 0.11, 2.05, 5).toNonIndexed();
       post.rotateZ((rng() - 0.5) * 0.1);
-      post.translate(px, pgy + 0.35, pz);
+      post.translate(px, pgy + 0.55, pz);
       pushColored(parts, post, driftwoodColors[Math.floor(rng() * driftwoodColors.length)] ?? 0x5c4634, tmpColor);
     }
 
-    for (const ry of [0.46, 0.92]) {
+    for (const ry of [0.50, 1.00, 1.52]) {
       const rail = new THREE.BoxGeometry(0.09, 0.11, subLen + 0.25).toNonIndexed();
       rail.rotateY(yaw);
       rail.translate(x, gy + ry, z);

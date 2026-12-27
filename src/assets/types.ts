@@ -3,7 +3,7 @@ import type * as THREE from 'three';
 export type AssetCategory =
   'kit' | 'character' | 'creature' | 'building' | 'lamp' | 'prop' | 'nature';
 
-export type AssetBatchId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type AssetBatchId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type AssetStatus = 'kit' | 'proxy' | 'glb-todo' | 'review' | 'approved';
 
@@ -75,11 +75,12 @@ export interface AssetBatchMeta {
 
 export const ASSET_BATCHES: readonly AssetBatchMeta[] = [
   { id: 0, title: 'Batch 0 · Kit & Studio', summary: 'Shared materials, AO & scale fixtures' },
-  { id: 1, title: 'Batch 1 · Mira & Hero Gear', summary: 'Mira, leather satchel, moth stone' },
-  { id: 2, title: 'Batch 2 · Village & Dock', summary: 'Cottage, bakery, pier, rowboat' },
+  { id: 1, title: 'Batch 1 · Meera & Hero Gear', summary: 'Meera, leather satchel, moth stone' },
+  { id: 2, title: 'Batch 2 · Village & Dock', summary: 'Cottages, bakery, shed, pier, rowboat' },
   { id: 3, title: 'Batch 3 · Major Landmarks', summary: 'Windmill, chapel ruins, lighthouse' },
-  { id: 4, title: 'Batch 4 · Five Great Lamps', summary: 'L1–L5 unlit/lit hero lanterns' },
-  { id: 5, title: 'Batch 5 · Props & Sets', summary: 'Crank, mirror, dock & village sets' },
+  { id: 4, title: 'Batch 4 · Five Great Lamps', summary: 'Panch Deepam (L1–L5) unlit/lit hero lamps' },
+  { id: 5, title: 'Batch 5 · Props & Split Set', summary: 'Crank, mirror, well & split village props' },
   { id: 6, title: 'Batch 6 · Nature & Foliage', summary: 'Trees, boulders, marsh plants' },
-  { id: 7, title: 'Batch 7 · NPCs & Creature', summary: 'Amber moth & 4 village characters' },
+  { id: 7, title: 'Batch 7 · NPCs & Creature', summary: 'Jugnu moth & 4 village characters' },
+  { id: 8, title: 'Batch 8 · Story & Finale Props', summary: 'Pickups, oil flask, logbook & harbour ship' },
 ];
