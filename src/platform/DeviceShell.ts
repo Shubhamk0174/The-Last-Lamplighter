@@ -15,6 +15,91 @@ interface NavigatorWithUAData extends Navigator {
   userAgentData?: { mobile?: boolean };
 }
 
+export interface InAppBrowserInfo {
+  isInApp: boolean;
+  appName: string | null;
+  isAndroid: boolean;
+  isIOS: boolean;
+}
+
+const IN_APP_PATTERNS: readonly [RegExp, string][] = [
+  [/Instagram/i, 'Instagram'],
+  [/FBAN|FBAV|FB_IAB|FBIOS/i, 'Facebook'],
+  [/Messenger/i, 'Messenger'],
+  [/Barcelona|Threads/i, 'Threads'],
+  [/WhatsApp/i, 'WhatsApp'],
+  [/BytedanceWebview|TikTok|musical_ly/i, 'TikTok'],
+  [/Twitter/i, 'X'],
+  [/LinkedInApp/i, 'LinkedIn'],
+  [/Snapchat/i, 'Snapchat'],
+  [/Telegram/i, 'Telegram'],
+  [/Pinterest/i, 'Pinterest'],
+  [/Reddit/i, 'Reddit'],
+  [/Line\//i, 'LINE'],
+  [/MicroMessenger/i, 'WeChat'],
+  [/KAKAOTALK/i, 'KakaoTalk'],
+  [/Discord/i, 'Discord'],
+];
+
+/**
+ * Detects embedded social/app WebViews (Instagram, Facebook, WhatsApp, TikTok, etc.)
+ * that block landscape lock or fullscreen, without flagging real mobile browsers or PWAs.
+ */
+export function detectInAppBrowser(
+  userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : '',
+  isStandalone = typeof navigator !== 'undefined' &&
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone),
+): InAppBrowserInfo {
+  const isAndroid = /Android/i.test(userAgent);
+  const isIOS = /iPhone|iPad|iPod/i.test(userAgent);
+
+  for (const [pattern, appName] of IN_APP_PATTERNS) {
+    if (pattern.test(userAgent)) {
+      return { isInApp: true, appName, isAndroid, isIOS };
+    }
+  }
+
+  // Android embedded WebView token (`; wv)`) — standalone Chrome/Firefox/Edge/Samsung never set it.
+  if (isAndroid && /; wv\)|\bwv\b/i.test(userAgent)) {
+    return { isInApp: true, appName: null, isAndroid, isIOS };
+  }
+
+  // iOS embedded WKWebView fallback: lacks `Safari/` and known iOS browser tokens, and not a PWA.
+  if (
+    isIOS &&
+    !isStandalone &&
+    !/Safari\//i.test(userAgent) &&
+    !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|Brave/i.test(userAgent)
+  ) {
+    return { isInApp: true, appName: null, isAndroid, isIOS };
+  }
+
+  return { isInApp: false, appName: null, isAndroid, isIOS };
+}
+
+/**
+ * Builds an Android `intent://` URI that escapes an in-app WebView into Chrome
+ * (or the user's available default browser when `preferChrome` is false).
+ */
+export function buildAndroidExternalIntentUrl(rawUrl: string, preferChrome = true): string {
+  const scheme = /^http:\/\//i.test(rawUrl) ? 'http' : 'https';
+  // Strip any #hash before appending #Intent;... so Android's Intent.parseUri() never splits early.
+  const withoutHash = rawUrl.split('#')[0] ?? rawUrl;
+  const stripped = withoutHash.replace(/^https?:\/\//i, '');
+  const fallback = encodeURIComponent(rawUrl);
+  if (preferChrome) {
+    return `intent://${stripped}#Intent;scheme=${scheme};package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
+  }
+  return `intent://${stripped}#Intent;scheme=${scheme};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallback};end`;
+}
+
+/** Builds an iOS Safari handoff URL (`x-safari-https://` / `x-safari-http://`). */
+export function buildIosSafariUrl(rawUrl: string): string {
+  const scheme = /^http:\/\//i.test(rawUrl) ? 'http' : 'https';
+  const stripped = rawUrl.replace(/^https?:\/\//i, '');
+  return `x-safari-${scheme}://${stripped}`;
+}
+
 /**
  * Handles mobile/desktop detection (with runtime touch fallback so real phones in
  * Desktop Site mode, foldables, and quirky Android WebViews always get touch controls),

@@ -14,9 +14,28 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>The Last Lamplighter</title>
     <style>
-      html, body, #app { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #09121a; color: #efe4ce; }
-      .hidden { display: none !important; }
-      .loading-screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 44%, #162838 0%, #09121a 78%); z-index: 40; }
+      html,
+      body,
+      #app {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #09121a;
+        color: #efe4ce;
+      }
+      .hidden {
+        display: none !important;
+      }
+      .loading-screen {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 44%, #162838 0%, #09121a 78%);
+        z-index: 40;
+      }
     </style>
   </head>
   <body>
@@ -47,7 +66,14 @@
               <polygon points="70,22 2,8 2,36" fill="url(#lh-beam-left)" />
             </g>
             <!-- Subtle coastal rock & sea horizon -->
-            <line x1="12" y1="74" x2="128" y2="74" stroke="rgba(228,236,236,0.22)" stroke-width="1" />
+            <line
+              x1="12"
+              y1="74"
+              x2="128"
+              y2="74"
+              stroke="rgba(228,236,236,0.22)"
+              stroke-width="1"
+            />
             <path d="M40 74 Q54 63 70 63 Q86 63 100 74 Z" fill="#182a3a" />
             <!-- Minimal 2D lighthouse tower -->
             <polygon points="62,65 65,28 75,28 78,65" fill="#efe4ce" />
@@ -66,7 +92,13 @@
         </div>
       </div>
 
-      <div id="intro-overlay" class="intro-screen hidden" role="dialog" aria-modal="true" aria-label="Opening story">
+      <div
+        id="intro-overlay"
+        class="intro-screen hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Opening story"
+      >
         <div class="intro-center">
           <p id="intro-line" class="intro-line"></p>
           <div id="intro-dots" class="intro-dots" aria-hidden="true"></div>
@@ -106,7 +138,9 @@
       <div id="error-overlay" class="overlay hidden" role="alert">
         <div class="menu-sheet error-sheet">
           <h1>WebGL2 required</h1>
-          <p id="error-message">Enable WebGL2 or hardware acceleration in your browser to run the game.</p>
+          <p id="error-message">
+            Enable WebGL2 or hardware acceleration in your browser to run the game.
+          </p>
         </div>
       </div>
 
@@ -187,14 +221,27 @@
         </div>
       </div>
 
-      <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Pause menu">
+      <div
+        id="pause-overlay"
+        class="overlay hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Pause menu"
+      >
         <div class="menu-sheet pause-sheet">
           <h1 class="menu-title">Paused</h1>
           <div class="pause-settings">
             <label class="pause-row">
               <span class="desktop-only">Mouse sensitivity</span>
               <span class="mobile-only">Look sensitivity</span>
-              <input id="pause-sensitivity" type="range" min="0.0008" max="0.006" step="0.0002" value="0.0024" />
+              <input
+                id="pause-sensitivity"
+                type="range"
+                min="0.0008"
+                max="0.006"
+                step="0.0002"
+                value="0.0024"
+              />
             </label>
             <label class="pause-row pause-check">
               <span>Invert camera Y</span>
@@ -210,30 +257,137 @@
             </label>
           </div>
           <div class="pause-actions">
-            <button id="pause-resume" class="title-btn title-btn-primary" type="button">Resume</button>
+            <button id="pause-resume" class="title-btn title-btn-primary" type="button">
+              Resume
+            </button>
             <button id="pause-checkpoint" class="title-btn title-btn-quiet" type="button">
               Return to checkpoint
             </button>
           </div>
           <dl class="pause-controls desktop-only">
-            <div><dt>Move</dt><dd>WASD or Arrows, Shift to run, Space to jump</dd></div>
-            <div><dt>Camera</dt><dd>Mouse to look, Scroll to zoom</dd></div>
-            <div><dt>Explore</dt><dd>E to interact, M for map</dd></div>
+            <div>
+              <dt>Move</dt>
+              <dd>WASD or Arrows, Shift to run, Space to jump</dd>
+            </div>
+            <div>
+              <dt>Camera</dt>
+              <dd>Mouse to look, Scroll to zoom</dd>
+            </div>
+            <div>
+              <dt>Explore</dt>
+              <dd>E to interact, M for map</dd>
+            </div>
           </dl>
           <dl class="pause-controls mobile-only">
-            <div><dt>Move</dt><dd>Drag left side · tap Run to sprint</dd></div>
-            <div><dt>Camera</dt><dd>Drag right side to look · pinch to zoom</dd></div>
-            <div><dt>Actions</dt><dd>Tap Jump, context icon, Map or Recenter</dd></div>
+            <div>
+              <dt>Move</dt>
+              <dd>Drag left side · tap Run to sprint</dd>
+            </div>
+            <div>
+              <dt>Camera</dt>
+              <dd>Drag right side to look · pinch to zoom</dd>
+            </div>
+            <div>
+              <dt>Actions</dt>
+              <dd>Tap Jump, context icon, Map or Recenter</dd>
+            </div>
           </dl>
         </div>
       </div>
 
       <div id="touch-controls" class="touch-controls hidden" aria-label="Touch controls"></div>
 
-      <div id="mobile-gate-overlay" class="mobile-gate hidden" role="dialog" aria-modal="true" aria-labelledby="mobile-gate-title">
+      <div
+        id="inapp-overlay"
+        class="mobile-gate hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="inapp-title"
+      >
         <div class="mobile-gate-inner">
-          <svg class="mobile-rotate-icon" viewBox="0 0 64 44" width="64" height="44" aria-hidden="true">
-            <rect x="10" y="6" width="44" height="32" rx="5" fill="none" stroke="#e8b04b" stroke-width="2.2" />
+          <svg
+            class="mobile-rotate-icon"
+            viewBox="0 0 64 44"
+            width="64"
+            height="44"
+            aria-hidden="true"
+          >
+            <rect
+              x="8"
+              y="6"
+              width="48"
+              height="32"
+              rx="5"
+              fill="none"
+              stroke="#e8b04b"
+              stroke-width="2.2"
+            />
+            <line
+              x1="8"
+              y1="15"
+              x2="56"
+              y2="15"
+              stroke="#e8b04b"
+              stroke-width="1.6"
+              stroke-opacity="0.7"
+            />
+            <path
+              d="M26 28l12-10M31 18h7v7"
+              fill="none"
+              stroke="#ffd47a"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <h2 id="inapp-title" class="mobile-gate-title">Open in browser</h2>
+          <p id="inapp-text" class="mobile-gate-text">
+            This app browser blocks landscape and full screen. Open the game in Chrome or Safari to
+            play properly.
+          </p>
+          <div class="inapp-actions">
+            <a id="inapp-open-primary" class="title-btn title-btn-primary inapp-btn" href="#">
+              Open in Chrome
+            </a>
+            <a id="inapp-open-other" class="title-btn title-btn-quiet inapp-btn hidden" href="#">
+              Other browser
+            </a>
+            <button id="inapp-copy" class="title-btn title-btn-quiet inapp-btn" type="button">
+              Copy link
+            </button>
+          </div>
+          <p id="inapp-hint" class="inapp-hint"></p>
+          <button id="inapp-continue" class="inapp-continue" type="button">
+            Continue here anyway
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="mobile-gate-overlay"
+        class="mobile-gate hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mobile-gate-title"
+      >
+        <div class="mobile-gate-inner">
+          <svg
+            class="mobile-rotate-icon"
+            viewBox="0 0 64 44"
+            width="64"
+            height="44"
+            aria-hidden="true"
+          >
+            <rect
+              x="10"
+              y="6"
+              width="44"
+              height="32"
+              rx="5"
+              fill="none"
+              stroke="#e8b04b"
+              stroke-width="2.2"
+            />
             <circle cx="48" cy="22" r="2" fill="#e8b04b" />
           </svg>
           <h2 id="mobile-gate-title" class="mobile-gate-title">Play in landscape</h2>

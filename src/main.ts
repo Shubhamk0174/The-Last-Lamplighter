@@ -1,6 +1,12 @@
 import './styles.css';
 import { Game } from './core/Game';
 import { SaveSystem } from './core/SaveSystem';
+import {
+  buildAndroidExternalIntentUrl,
+  buildIosSafariUrl,
+  detectInAppBrowser,
+  type InAppBrowserInfo,
+} from './platform/DeviceShell';
 import { IntroPrologue } from './story/IntroPrologue';
 
 function isWebGL2Available(): boolean {
@@ -27,7 +33,92 @@ function getRequiredElement(id: string): HTMLElement {
   return element;
 }
 
-async function bootstrap(): Promise<void> {
+function showInAppBrowserGate(
+  info: InAppBrowserInfo,
+  loadingOverlay: HTMLElement,
+  onContinueAnyway: () => void,
+): void {
+  const overlay = getRequiredElement('inapp-overlay');
+  const text = getRequiredElement('inapp-text');
+  const openPrimary = getRequiredElement('inapp-open-primary') as HTMLAnchorElement;
+  const openOther = getRequiredElement('inapp-open-other') as HTMLAnchorElement;
+  const copyBtn = getRequiredElement('inapp-copy') as HTMLButtonElement;
+  const hint = getRequiredElement('inapp-hint');
+  const continueBtn = getRequiredElement('inapp-continue') as HTMLButtonElement;
+
+  const currentUrl = window.location.href;
+  const sourceLabel = info.appName ? `${info.appName}'s in-app browser` : 'This in-app browser';
+  text.textContent = `${sourceLabel} limits landscape and full screen. Open the game in your browser to play properly.`;
+
+  if (info.isAndroid) {
+    const chromeUrl = buildAndroidExternalIntentUrl(currentUrl, true);
+    const otherUrl = buildAndroidExternalIntentUrl(currentUrl, false);
+    openPrimary.href = chromeUrl;
+    openPrimary.textContent = 'Open in Chrome';
+    openOther.href = otherUrl;
+    openOther.textContent = 'Open in another browser';
+    openOther.classList.remove('hidden');
+    hint.textContent = 'Or tap ⋮ in the top corner and choose Open in browser.';
+
+    // Attempt one automatic escape into Chrome on Android (sessionStorage prevents loops).
+    try {
+      const triedKey = 'll_inapp_ext_attempted';
+      if (!sessionStorage.getItem(triedKey)) {
+        sessionStorage.setItem(triedKey, '1');
+        window.setTimeout(() => {
+          window.location.href = chromeUrl;
+        }, 120);
+      }
+    } catch {
+      // Ignore storage failures in restricted WebViews.
+    }
+  } else if (info.isIOS) {
+    openPrimary.href = buildIosSafariUrl(currentUrl);
+    openPrimary.textContent = 'Open in Safari';
+    openOther.classList.add('hidden');
+    hint.textContent = 'Or tap ⋯ / Share and choose Open in Safari.';
+  } else {
+    openPrimary.href = currentUrl;
+    openPrimary.target = '_blank';
+    openPrimary.rel = 'noopener noreferrer';
+    openPrimary.textContent = 'Open in browser';
+    openOther.classList.add('hidden');
+    hint.textContent = 'Copy the link below and paste it into Chrome or Safari.';
+  }
+
+  copyBtn.addEventListener('click', () => {
+    const markCopied = (): void => {
+      copyBtn.textContent = 'Link copied';
+      window.setTimeout(() => {
+        copyBtn.textContent = 'Copy link';
+      }, 2200);
+    };
+    const showManualCopy = (): void => {
+      hint.textContent = `Copy this link and open it in Chrome or Safari: ${currentUrl}`;
+      window.prompt('Copy this link:', currentUrl);
+    };
+    try {
+      void navigator.clipboard.writeText(currentUrl).then(markCopied).catch(showManualCopy);
+    } catch {
+      showManualCopy();
+    }
+  });
+
+  continueBtn.addEventListener(
+    'click',
+    () => {
+      overlay.classList.add('hidden');
+      loadingOverlay.classList.remove('hidden');
+      onContinueAnyway();
+    },
+    { once: true },
+  );
+
+  loadingOverlay.classList.add('hidden');
+  overlay.classList.remove('hidden');
+}
+
+async function startGame(): Promise<void> {
   const canvas = getRequiredElement('game-canvas') as HTMLCanvasElement;
   const loadingOverlay = getRequiredElement('loading-overlay');
   const introOverlay = getRequiredElement('intro-overlay');
@@ -187,4 +278,16 @@ async function bootstrap(): Promise<void> {
   }
 }
 
-void bootstrap();
+function bootstrap(): void {
+  const inApp = detectInAppBrowser();
+  if (inApp.isInApp) {
+    const loadingOverlay = getRequiredElement('loading-overlay');
+    showInAppBrowserGate(inApp, loadingOverlay, () => {
+      void startGame();
+    });
+    return;
+  }
+  void startGame();
+}
+
+bootstrap();
