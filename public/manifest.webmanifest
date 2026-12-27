@@ -1,0 +1,10 @@
+{
+  "name": "The Last Lamplighter",
+  "short_name": "Lamplighter",
+  "description": "A coastal 3D exploration mystery on Sagar Deep.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#09121a",
+  "theme_color": "#09121a"
+}

@@ -164,16 +164,20 @@ async function bootstrap(): Promise<void> {
       // First-time players see the opening story before the Start Game screen.
       playOverlay.classList.add('hidden');
     }
-    // Fade loading screen cleanly first; returning players go straight to Continue / New Game.
+    // Fade loading screen cleanly first; on upright phones prompt landscape from the start.
     loadingOverlay.classList.add('fade-out');
     window.setTimeout(() => {
       loadingOverlay.classList.add('hidden');
-      if (!isReturningPlayer) {
-        const intro = new IntroPrologue(introOverlay, introLine, introDots, introSkip);
-        intro.play(() => {
+      game.ensureStartupOrientation(() => {
+        if (!isReturningPlayer) {
+          const intro = new IntroPrologue(introOverlay, introLine, introDots, introSkip);
+          intro.play(() => {
+            playOverlay.classList.remove('hidden');
+          });
+        } else {
           playOverlay.classList.remove('hidden');
-        });
-      }
+        }
+      });
     }, 560);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

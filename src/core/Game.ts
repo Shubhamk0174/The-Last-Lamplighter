@@ -215,6 +215,8 @@ export class Game {
   private readonly onMobileGateResumeBound: () => void;
   private readonly unsubscribeEvents: (() => void)[] = [];
   private mobileGateActive = false;
+  private pausedByMobileGate = false;
+  private startupOrientationCb: (() => void) | null = null;
 
   private playing = false;
   private devMode = false;
@@ -643,14 +645,10 @@ export class Game {
         this.hasStartedOnce = true;
       }
       this.ui.newGameConfirm.classList.add('hidden');
-      this.enterFullscreenForPlatform();
       if (this.finalePhase === 'idle') {
-        this.setPlaying(true);
-        if (!this.shell.isMobile && !this.debugPanel.isVisible && !this.topDownMap.isVisible) {
-          this.input.requestPointerLock();
-        }
-        this.ui.canvas.focus();
+        this.beginPlayAfterPlatformMode();
       } else {
+        this.enterFullscreenForPlatform();
         this.ui.playOverlay.classList.add('hidden');
         this.ui.pause.root.classList.add('hidden');
       }
@@ -667,12 +665,7 @@ export class Game {
         this.autosave();
       }
       this.ui.newGameConfirm.classList.add('hidden');
-      this.enterFullscreenForPlatform();
-      this.setPlaying(true);
-      if (!this.shell.isMobile && !this.debugPanel.isVisible && !this.topDownMap.isVisible) {
-        this.input.requestPointerLock();
-      }
-      this.ui.canvas.focus();
+      this.beginPlayAfterPlatformMode();
     };
     this.onConfirmNewYesBound = () => {
       this.audio.unlock();
@@ -680,12 +673,7 @@ export class Game {
       this.startNewGame();
       this.hasStartedOnce = true;
       this.ui.newGameConfirm.classList.add('hidden');
-      this.enterFullscreenForPlatform();
-      this.setPlaying(true);
-      if (!this.shell.isMobile && !this.debugPanel.isVisible && !this.topDownMap.isVisible) {
-        this.input.requestPointerLock();
-      }
-      this.ui.canvas.focus();
+      this.beginPlayAfterPlatformMode();
     };
     this.onConfirmNewNoBound = () => {
       this.audio.play('uiClick');
@@ -711,15 +699,9 @@ export class Game {
       this.audio.play('uiClick');
       void this.shell.enterMobilePlayMode().finally(() => {
         window.setTimeout(() => {
+          this.handleResize();
           this.handleEnvironmentChange();
-          if (!this.shell.isPortrait()) {
-            this.mobileGateActive = false;
-            this.ui.mobileGate.root.classList.add('hidden');
-            if (this.hasStartedOnce && this.finalePhase === 'idle') {
-              this.setPlaying(true);
-            }
-          }
-        }, 120);
+        }, 280);
       });
     };
     this.onContextLostBound = (event) => {
@@ -756,12 +738,11 @@ export class Game {
     this.ui.pause.resumeBtn.addEventListener('click', () => {
       this.audio.play('uiClick');
       if (this.shell.isMobile) {
-        this.enterFullscreenForPlatform();
+        this.beginPlayAfterPlatformMode();
+        return;
       }
       this.setPlaying(true);
-      if (!this.shell.isMobile) {
-        this.input.requestPointerLock();
-      }
+      this.input.requestPointerLock();
       this.ui.canvas.focus();
     });
     this.ui.pause.checkpointBtn.addEventListener('click', () => {
@@ -802,6 +783,25 @@ export class Game {
     this.ui.objectiveHud.classList.add('hidden');
     this.renderer.render(this.scene, this.camera.camera);
     this.loop.start();
+  }
+
+  /**
+   * On phones opened upright in portrait, prompts landscape + fullscreen immediately after
+   * loading before showing the opening story or Title Screen. Desktop runs `onReady` right away.
+   */
+  ensureStartupOrientation(onReady: () => void): void {
+    if (!this.shell.isMobile || !this.shell.isPortrait()) {
+      onReady();
+      return;
+    }
+    this.startupOrientationCb = onReady;
+    this.ui.playOverlay.classList.add('hidden');
+    this.ui.mobileGate.title.textContent = 'Play in landscape';
+    this.ui.mobileGate.text.textContent =
+      'Rotate your phone sideways or tap below to start in landscape full screen.';
+    this.ui.mobileGate.resumeBtn.textContent = 'Enter landscape';
+    this.mobileGateActive = true;
+    this.ui.mobileGate.root.classList.remove('hidden');
   }
 
   async switchWorld(mode: WorldMode): Promise<void> {
@@ -1089,6 +1089,36 @@ export class Game {
     return { player, camera };
   }
 
+  private beginPlayAfterPlatformMode(): void {
+    this.ui.playOverlay.classList.add('hidden');
+    this.ui.pause.root.classList.add('hidden');
+    if (!this.shell.isMobile) {
+      // Laptop / desktop: enter optional fullscreen nicely without forcing it back if exited.
+      void this.shell.requestFullscreen();
+      this.setPlaying(true);
+      if (!this.debugPanel.isVisible && !this.topDownMap.isVisible) {
+        this.input.requestPointerLock();
+      }
+      this.ui.canvas.focus();
+      return;
+    }
+
+    // Mobile: request fullscreen + landscape lock inside the tap gesture FIRST and wait briefly
+    // for orientation to settle so controls never flash and disappear in portrait mode.
+    this.pausedByMobileGate = true;
+    void this.shell.enterMobilePlayMode().finally(() => {
+      window.setTimeout(() => {
+        this.handleResize();
+        this.handleEnvironmentChange();
+        if (!this.shell.needsMobileGate() && this.finalePhase === 'idle') {
+          this.pausedByMobileGate = false;
+          this.setPlaying(true);
+          this.ui.canvas.focus();
+        }
+      }, 280);
+    });
+  }
+
   private enterFullscreenForPlatform(): void {
     if (this.shell.isMobile) {
       void this.shell.enterMobilePlayMode();
@@ -1099,11 +1129,32 @@ export class Game {
   }
 
   private handleEnvironmentChange(): void {
-    if (!this.shell.isMobile || !this.hasStartedOnce) {
+    this.handleResize();
+    if (!this.shell.isMobile) {
       this.mobileGateActive = false;
+      this.pausedByMobileGate = false;
       this.ui.mobileGate.root.classList.add('hidden');
       return;
     }
+
+    // Startup portrait gate (before opening story / Title Screen).
+    if (!this.hasStartedOnce) {
+      if (this.startupOrientationCb) {
+        if (!this.shell.isPortrait()) {
+          const cb = this.startupOrientationCb;
+          this.startupOrientationCb = null;
+          this.mobileGateActive = false;
+          this.ui.mobileGate.root.classList.add('hidden');
+          this.ui.mobileGate.resumeBtn.textContent = 'Resume';
+          cb();
+        }
+      } else {
+        this.mobileGateActive = false;
+        this.ui.mobileGate.root.classList.add('hidden');
+      }
+      return;
+    }
+
     if (this.shell.needsMobileGate()) {
       const portrait = this.shell.isPortrait();
       this.ui.mobileGate.title.textContent = portrait
@@ -1112,18 +1163,26 @@ export class Game {
       this.ui.mobileGate.text.textContent = portrait
         ? 'Sagar Deep is played in landscape. Rotate your phone and tap Resume.'
         : 'Tap Resume to return to landscape full screen and continue playing.';
+      this.ui.mobileGate.resumeBtn.textContent = 'Resume';
       this.mobileGateActive = true;
       this.ui.mobileGate.root.classList.remove('hidden');
       if (this.playing) {
+        this.pausedByMobileGate = true;
         this.playing = false;
         this.input.setActive(false);
         this.touchControls.setVisible(false);
         this.interaction.setSuppressed(true);
       }
       this.ui.pause.root.classList.add('hidden');
-    } else if (this.mobileGateActive) {
+    } else {
+      const wasGated = this.mobileGateActive || this.pausedByMobileGate;
       this.mobileGateActive = false;
       this.ui.mobileGate.root.classList.add('hidden');
+      if (wasGated && this.pausedByMobileGate && this.finalePhase === 'idle') {
+        this.pausedByMobileGate = false;
+        this.setPlaying(true);
+        this.ui.canvas.focus();
+      }
     }
   }
 
