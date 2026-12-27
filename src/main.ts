@@ -58,6 +58,20 @@ async function bootstrap(): Promise<void> {
   const memoryFigure = getRequiredElement('memory-figure');
   const memoryLine = getRequiredElement('memory-line');
   const memoryClosing = getRequiredElement('memory-closing');
+  const endingOverlay = getRequiredElement('ending-overlay');
+  const endingBadge = getRequiredElement('ending-badge');
+  const endingTitle = getRequiredElement('ending-title');
+  const endingBody = getRequiredElement('ending-body');
+  const endingEpilogue = getRequiredElement('ending-epilogue');
+  const endingFreeRoam = getRequiredElement('ending-free-roam') as HTMLButtonElement;
+  const endingPlayAgain = getRequiredElement('ending-play-again') as HTMLButtonElement;
+  const pauseOverlay = getRequiredElement('pause-overlay');
+  const pauseSensitivity = getRequiredElement('pause-sensitivity') as HTMLInputElement;
+  const pauseInvertY = getRequiredElement('pause-invert-y') as HTMLInputElement;
+  const pauseVolume = getRequiredElement('pause-volume') as HTMLInputElement;
+  const pauseTextSpeed = getRequiredElement('pause-text-speed') as HTMLInputElement;
+  const pauseResume = getRequiredElement('pause-resume') as HTMLButtonElement;
+  const pauseCheckpoint = getRequiredElement('pause-checkpoint') as HTMLButtonElement;
 
   const showError = (message: string): void => {
     loadingOverlay.classList.add('hidden');
@@ -110,6 +124,24 @@ async function bootstrap(): Promise<void> {
           figure: memoryFigure,
           line: memoryLine,
           closing: memoryClosing,
+        },
+        ending: {
+          root: endingOverlay,
+          badge: endingBadge,
+          title: endingTitle,
+          body: endingBody,
+          epilogue: endingEpilogue,
+          freeRoamBtn: endingFreeRoam,
+          playAgainBtn: endingPlayAgain,
+        },
+        pause: {
+          root: pauseOverlay,
+          sensitivityInput: pauseSensitivity,
+          invertYCheckbox: pauseInvertY,
+          volumeInput: pauseVolume,
+          textSpeedInput: pauseTextSpeed,
+          resumeBtn: pauseResume,
+          checkpointBtn: pauseCheckpoint,
         },
       },
       'island',

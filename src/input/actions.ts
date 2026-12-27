@@ -37,6 +37,7 @@ export interface InputEventMap {
   toggleDebug: undefined;
   toggleMap: undefined;
   toggleFreeCam: undefined;
+  togglePause: undefined;
   interact: undefined;
   dialogueAdvance: undefined;
   dialogueChoice: number;

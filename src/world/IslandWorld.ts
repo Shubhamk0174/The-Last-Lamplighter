@@ -371,7 +371,8 @@ export class IslandWorld {
     for (let i = 0; i < 3; i += 1) {
       const obj = this.chapelMirrorObjects[i];
       if (!obj) continue;
-      obj.rotation.y = this.chapelMirrorBaseYaw[i]! + (this.chapelMirrorAngles[i] ?? 0) * (Math.PI * 0.5);
+      const baseYaw = this.chapelMirrorBaseYaw[i] ?? 0;
+      obj.rotation.y = baseYaw + (this.chapelMirrorAngles[i] ?? 0) * (Math.PI * 0.5);
     }
   }
 
@@ -1861,7 +1862,8 @@ export class IslandWorld {
     const matMap = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     instGroup.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const rawMat: unknown = obj.material;
+      const mats: unknown[] = Array.isArray(rawMat) ? rawMat : [rawMat];
       const next = mats.map((m) => {
         if (!(m instanceof THREE.MeshStandardMaterial)) return m;
         const existing = matMap.get(m);
@@ -1891,7 +1893,9 @@ export class IslandWorld {
         matMap.set(m, swayMat);
         return swayMat;
       });
-      obj.material = Array.isArray(obj.material) ? next : (next[0] ?? obj.material);
+      obj.material = Array.isArray(rawMat)
+        ? (next as THREE.Material[])
+        : ((next[0] as THREE.Material | undefined) ?? (rawMat as THREE.Material));
     });
   }
 
@@ -2023,7 +2027,7 @@ export class IslandWorld {
         const mirrorIdx = s.id.endsWith('2') ? 1 : s.id.endsWith('3') ? 2 : 0;
         this.chapelMirrorBaseYaw[mirrorIdx] = s.yawRad;
         this.chapelMirrorObjects[mirrorIdx] = mirror;
-        mirror.rotation.y = s.yawRad + (this.chapelMirrorAngles[mirrorIdx] ?? 0) * (Math.PI * 0.5);
+        mirror.rotation.y = s.yawRad + this.chapelMirrorAngles[mirrorIdx] * (Math.PI * 0.5);
         // Keep mirror pivot subtree dynamic so static batching never merges it away.
         this.animatedTargetRoots.add(mirror);
         break;
@@ -2395,7 +2399,7 @@ export class IslandWorld {
       }
 
       bucket.geoms.push(cloned);
-      meshesToStrip.push(obj);
+      meshesToStrip.push(obj as THREE.Mesh);
     });
 
     for (const [key, bucket] of buckets) {

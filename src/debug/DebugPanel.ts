@@ -1,5 +1,10 @@
 import { DEFAULT_GAME_CONFIG, type GameConfig } from '../config/gameConfig';
 import type { PlayerTelemetry } from '../player/PlayerController';
+import {
+  ALL_STORY_FLAG_KEYS,
+  type StoryFlagKey,
+  type StoryFlags,
+} from '../story/storyFlags';
 import type { LampId } from '../world/islandLayout';
 
 export type WorldMode = 'island' | 'test-course';
@@ -18,6 +23,7 @@ export interface DebugStatsSnapshot {
   pathTimerSec: number;
   pathTimerRunning: boolean;
   freeCamActive: boolean;
+  storyFlags?: StoryFlags;
 }
 
 export interface DebugPanelCallbacks {
@@ -33,6 +39,10 @@ export interface DebugPanelCallbacks {
   onToggleLamp: (lampId: LampId, lit: boolean) => void;
   onTogglePathTimer: () => void;
   onResetPathTimer: () => void;
+  onJumpChapter: (chapter: 1 | 2 | 3 | 4 | 5) => void;
+  onToggleFlag: (flag: StoryFlagKey, value: boolean) => void;
+  onSolveCurrentPuzzle: () => void;
+  onResetSave: () => void;
 }
 
 interface SliderSpec {
@@ -69,6 +79,7 @@ export class DebugPanel {
   private switchWorldBtn: HTMLButtonElement | null = null;
   private timerToggleBtn: HTMLButtonElement | null = null;
   private readonly lampCheckboxes = new Map<LampId, HTMLInputElement>();
+  private readonly flagCheckboxes = new Map<StoryFlagKey, HTMLInputElement>();
   private lastUiRefreshMs = 0;
 
   constructor(container: HTMLElement, config: GameConfig, callbacks: DebugPanelCallbacks) {
@@ -130,6 +141,11 @@ export class DebugPanel {
     for (const [lampId, checkbox] of this.lampCheckboxes) {
       checkbox.checked = stats.litLamps.includes(lampId);
     }
+    if (stats.storyFlags) {
+      for (const [key, checkbox] of this.flagCheckboxes) {
+        checkbox.checked = stats.storyFlags[key];
+      }
+    }
   }
 
   dispose(): void {
@@ -140,6 +156,7 @@ export class DebugPanel {
     this.valueNodes.clear();
     this.sliderInputs.length = 0;
     this.lampCheckboxes.clear();
+    this.flagCheckboxes.clear();
     this.container.innerHTML = '';
   }
 
@@ -297,6 +314,61 @@ export class DebugPanel {
     worldSection.appendChild(timerRow);
 
     this.container.appendChild(worldSection);
+
+    // Phase 3: Story Chapter Jump, Puzzle Solver, Save Reset & Live Flags editor.
+    const storySection = document.createElement('div');
+    storySection.className = 'debug-section';
+    const storyTitle = document.createElement('div');
+    storyTitle.className = 'debug-section-title';
+    storyTitle.textContent = 'Story & Puzzles';
+    storySection.appendChild(storyTitle);
+
+    const chapterRow = document.createElement('div');
+    chapterRow.className = 'debug-btn-row';
+    for (const ch of [1, 2, 3, 4, 5] as const) {
+      chapterRow.appendChild(
+        this.createActionButton(`C${ch}`, () => {
+          this.callbacks.onJumpChapter(ch);
+        }),
+      );
+    }
+    storySection.appendChild(chapterRow);
+
+    const puzzleRow = document.createElement('div');
+    puzzleRow.className = 'debug-btn-row';
+    puzzleRow.appendChild(
+      this.createActionButton('Solve Puzzle', () => {
+        this.callbacks.onSolveCurrentPuzzle();
+      }),
+    );
+    puzzleRow.appendChild(
+      this.createActionButton('Reset Save', () => {
+        this.callbacks.onResetSave();
+      }),
+    );
+    storySection.appendChild(puzzleRow);
+
+    const flagGrid = document.createElement('div');
+    flagGrid.className = 'debug-flag-grid';
+    for (const key of ALL_STORY_FLAG_KEYS) {
+      const lbl = document.createElement('label');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      const handler = (): void => {
+        this.callbacks.onToggleFlag(key, cb.checked);
+      };
+      cb.addEventListener('change', handler);
+      this.disposers.push(() => {
+        cb.removeEventListener('change', handler);
+      });
+      const txt = document.createElement('span');
+      txt.textContent = key;
+      lbl.append(cb, txt);
+      flagGrid.appendChild(lbl);
+      this.flagCheckboxes.set(key, cb);
+    }
+    storySection.appendChild(flagGrid);
+    this.container.appendChild(storySection);
 
     // Live tuning sliders section.
     const slidersSection = document.createElement('div');

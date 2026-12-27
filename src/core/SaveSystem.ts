@@ -99,9 +99,9 @@ export function validateSaveData(raw: unknown): SaveDataV1 | null {
     const rpu = rawPuzzles as Record<string, unknown>;
     const mirrors = rpu['chapelMirrors'];
     if (Array.isArray(mirrors) && mirrors.length === 3) {
-      const m0 = mirrors[0];
-      const m1 = mirrors[1];
-      const m2 = mirrors[2];
+      const m0: unknown = mirrors[0];
+      const m1: unknown = mirrors[1];
+      const m2: unknown = mirrors[2];
       if (isFiniteNumber(m0) && isFiniteNumber(m1) && isFiniteNumber(m2)) {
         puzzles.chapelMirrors = [
           ((Math.round(m0) % 4) + 4) % 4,

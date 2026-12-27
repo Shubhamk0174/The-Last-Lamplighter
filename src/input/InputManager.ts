@@ -266,6 +266,12 @@ export class InputManager {
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
+    if (event.code === 'Escape' && !event.repeat && !this.dialogueMode) {
+      event.preventDefault();
+      this.events.emit('togglePause', undefined);
+      return;
+    }
+
     if (DEBUG_TOGGLE_KEYS.has(event.code)) {
       if (!event.repeat) {
         event.preventDefault();

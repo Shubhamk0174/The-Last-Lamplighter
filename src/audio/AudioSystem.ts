@@ -40,7 +40,9 @@ export class AudioSystem {
       return;
     }
     try {
-      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const win = window as unknown as { webkitAudioContext?: typeof AudioContext };
+      const Ctx: typeof AudioContext | undefined =
+        typeof AudioContext !== 'undefined' ? AudioContext : win.webkitAudioContext;
       if (!Ctx) return;
       this.ctx = new Ctx();
       this.masterGain = this.ctx.createGain();

@@ -93,9 +93,7 @@ export function validateDialogueFile(data: DialogueFile): DialogueValidationResu
   const queue: string[] = data.entryPoints.filter((id) => nodeIds.has(id));
   for (const id of queue) visited.add(id);
 
-  for (let i = 0; i < queue.length; i += 1) {
-    const id = queue[i];
-    if (!id) continue;
+  for (const id of queue) {
     const node = data.nodes[id];
     if (!node) continue;
 

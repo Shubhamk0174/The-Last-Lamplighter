@@ -775,3 +775,107 @@ kbd {
   font-size: 0.78rem;
   color: rgba(244, 230, 199, 0.65);
 }
+
+/* ── Ending Title Card ── */
+.ending-card {
+  max-width: 580px;
+  width: calc(100% - 40px);
+  text-align: center;
+  padding: 36px 34px;
+  color: #f4e6c7;
+}
+
+.ending-title {
+  margin: 4px 0 18px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f6d58f;
+}
+
+.ending-body {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.12rem;
+  line-height: 1.55;
+  margin: 0 0 14px;
+}
+
+.ending-epilogue {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #e4cfa3;
+  margin: 0 0 28px;
+}
+
+.ending-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* ── Pause Menu ── */
+.pause-panel {
+  max-width: 440px;
+}
+
+.pause-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  margin-bottom: 18px;
+}
+
+.pause-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.86rem;
+  color: #d8e2ea;
+}
+
+.pause-row input[type='range'] {
+  width: 170px;
+  accent-color: var(--accent);
+}
+
+.pause-check input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ── Debug flag grid ── */
+.debug-flag-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 8px;
+  max-height: 160px;
+  overflow-y: auto;
+  margin-top: 6px;
+  padding-right: 4px;
+}
+
+.debug-flag-grid label {
+  font-size: 0.68rem;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.debug-flag-grid input {
+  accent-color: var(--accent);
+}

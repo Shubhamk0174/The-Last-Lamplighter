@@ -15,6 +15,7 @@ import { ChapelBeamVisual } from '../puzzles/ChapelBeamVisual';
 import { MarshPuzzleVisual } from '../puzzles/MarshPuzzleVisual';
 import {
   CHAPEL_INITIAL_ANGLES,
+  CHAPEL_SOLVED_ANGLES,
   computeChapelBeams,
   findMarshStoneUnderPlayer,
   getNextSafeMarshStone,
@@ -22,11 +23,13 @@ import {
   rotateMirror,
 } from '../puzzles/puzzleLogic';
 import { DialogueSystem, type DialogueUiElements } from '../story/DialogueSystem';
+import { EndingOverlay, type EndingUiElements } from '../story/EndingOverlay';
 import { MemoryOverlay, type MemoryId } from '../story/MemoryOverlay';
 import {
   selectBramDialogueId,
   selectNilaDialogueId,
   selectPipDialogueId,
+  type StoryFlagKey,
   type StoryFlags,
 } from '../story/storyFlags';
 import { StoryState } from '../story/StoryState';
@@ -76,6 +79,16 @@ export interface GameUiElements {
     figure: HTMLElement;
     line: HTMLElement;
     closing: HTMLElement;
+  };
+  ending: EndingUiElements;
+  pause: {
+    root: HTMLElement;
+    sensitivityInput: HTMLInputElement;
+    invertYCheckbox: HTMLInputElement;
+    volumeInput: HTMLInputElement;
+    textSpeedInput: HTMLInputElement;
+    resumeBtn: HTMLButtonElement;
+    checkpointBtn: HTMLButtonElement;
   };
 }
 
@@ -139,6 +152,7 @@ export class Game {
   private readonly interaction: InteractionSystem;
   private readonly dialogue: DialogueSystem;
   private readonly memory: MemoryOverlay;
+  private readonly ending: EndingOverlay;
   private readonly loop: FixedStepLoop;
   private puzzleState: PuzzleSaveState = createDefaultPuzzleState();
   private footstepAccum = 0;
@@ -220,6 +234,17 @@ export class Game {
       ui.memory.line,
       ui.memory.closing,
     );
+    this.ending = new EndingOverlay(ui.ending, {
+      onFreeRoam: () => {
+        this.setPlaying(true);
+        this.ui.canvas.focus();
+      },
+      onPlayAgain: () => {
+        this.startNewGame();
+        this.setPlaying(true);
+        this.ui.canvas.focus();
+      },
+    });
     this.dialogue = new DialogueSystem(ui.dialogue, {
       getFlags: () => this.storyState.mutableFlags,
       onFlagsChanged: (changes) => {
@@ -253,6 +278,10 @@ export class Game {
           this.triggerMemory('mem_03_first_fog');
         } else if (lastNodeId === 'dlg_lamp_L4_lit') {
           this.triggerMemory('mem_04_promise');
+        } else if (lastNodeId === 'ending_bring_home_2') {
+          this.showEnding('home');
+        } else if (lastNodeId === 'ending_let_rest_2') {
+          this.showEnding('rest');
         }
       },
     });
@@ -310,6 +339,21 @@ export class Game {
         this.pathTimerSec = 0;
         this.pathTimerRunning = false;
       },
+      onJumpChapter: (chapter) => {
+        this.jumpToChapter(chapter);
+      },
+      onToggleFlag: (flag: StoryFlagKey, value: boolean) => {
+        this.storyState.setFlags({ [flag]: value });
+        this.applyStoryFlagsToWorld();
+        this.autosave();
+      },
+      onSolveCurrentPuzzle: () => {
+        this.solveCurrentPuzzle();
+      },
+      onResetSave: () => {
+        this.startNewGame();
+        this.showZoneBanner('Save Reset', 'Returned to Chapter 1 · Dock');
+      },
     });
 
     this.unsubscribeEvents.push(
@@ -325,6 +369,10 @@ export class Game {
       }),
       this.events.on('toggleFreeCam', () => {
         this.toggleFreeCam();
+      }),
+      this.events.on('togglePause', () => {
+        if (!this.hasStartedOnce || this.ending.isOpen || this.memory.isOpen) return;
+        this.setPlaying(!this.playing);
       }),
       this.events.on('interact', () => {
         if (this.memory.isOpen) {
@@ -450,6 +498,39 @@ export class Game {
     this.ui.confirmNewNo.addEventListener('click', this.onConfirmNewNoBound);
     this.ui.canvas.addEventListener('click', this.onCanvasClickBound);
     this.ui.canvas.addEventListener('webglcontextlost', this.onContextLostBound);
+
+    // Pause menu controls wiring
+    this.ui.pause.sensitivityInput.value = String(this.config.camera.mouseSensitivity);
+    this.ui.pause.invertYCheckbox.checked = this.config.camera.invertY;
+    this.ui.pause.volumeInput.value = String(this.audio.currentVolume);
+    this.ui.pause.sensitivityInput.addEventListener('input', () => {
+      this.config.camera.mouseSensitivity = Number(this.ui.pause.sensitivityInput.value);
+    });
+    this.ui.pause.invertYCheckbox.addEventListener('change', () => {
+      this.config.camera.invertY = this.ui.pause.invertYCheckbox.checked;
+    });
+    this.ui.pause.volumeInput.addEventListener('input', () => {
+      this.audio.unlock();
+      this.audio.setVolume(Number(this.ui.pause.volumeInput.value));
+    });
+    this.ui.pause.textSpeedInput.addEventListener('input', () => {
+      this.dialogue.setTextSpeed(Number(this.ui.pause.textSpeedInput.value));
+    });
+    this.ui.pause.resumeBtn.addEventListener('click', () => {
+      this.audio.play('uiClick');
+      this.setPlaying(true);
+      this.input.requestPointerLock();
+      this.ui.canvas.focus();
+    });
+    this.ui.pause.checkpointBtn.addEventListener('click', () => {
+      this.audio.play('uiClick');
+      const safe = this.islandState.getActiveSafePoint();
+      this.player.teleportTo(safe);
+      this.camera.snapToTarget(safe);
+      this.triggerRespawnFade();
+      this.setPlaying(true);
+      this.ui.canvas.focus();
+    });
 
     this.loop = new FixedStepLoop({
       fixedStepHz: this.config.physics.fixedStepHz,
@@ -804,16 +885,88 @@ export class Game {
     });
   }
 
+  private showEnding(choice: 'home' | 'rest'): void {
+    this.audio.play('memoryStart');
+    this.playing = false;
+    this.input.setActive(false);
+    this.interaction.setSuppressed(true);
+    this.ui.hudHint.classList.add('hidden');
+    this.ending.show(choice);
+    this.autosave();
+  }
+
+  private jumpToChapter(chapter: 1 | 2 | 3 | 4 | 5): void {
+    this.dialogue.close();
+    this.memory.close();
+    this.ending.close();
+    this.storyState.jumpToChapter(chapter);
+    if (chapter <= 4) {
+      this.puzzleState.chapelMirrors = [...CHAPEL_INITIAL_ANGLES] as [number, number, number];
+    } else {
+      this.puzzleState.chapelMirrors = [...CHAPEL_SOLVED_ANGLES] as [number, number, number];
+    }
+    const zoneIndexByChapter: Record<1 | 2 | 3 | 4 | 5, number> = {
+      1: 1,
+      2: 3,
+      3: 4,
+      4: 5,
+      5: 6,
+    };
+    this.applyStoryFlagsToWorld();
+    this.teleportToZone(zoneIndexByChapter[chapter]);
+    this.autosave();
+  }
+
+  private solveCurrentPuzzle(): void {
+    const ch = this.storyState.derive().chapter;
+    if (ch === 2) {
+      this.storyState.setFlags({ has_crank_handle: true, windmill_turned: true });
+      this.orchardHintTimer.reset();
+      this.audio.play('puzzleSolved');
+      this.showZoneBanner('Windmill Solved', 'The orchard mist clears. Light L2!');
+    } else if (ch === 3) {
+      this.puzzleState.marshCheckpointIndex = 6;
+      this.marshHintTimer.reset();
+      this.audio.play('puzzleSolved');
+      this.player.teleportTo({ x: 35.0, y: 0.62, z: 4.8 });
+      this.camera.snapToTarget({ x: 35.0, y: 0.62, z: 4.8 });
+      this.showZoneBanner('Marsh Crossed', 'Placed at the hub deck beside L3.');
+    } else if (ch === 4) {
+      this.puzzleState.chapelMirrors = [...CHAPEL_SOLVED_ANGLES] as [number, number, number];
+      this.storyState.setFlags({ chapel_puzzle_solved: true });
+      this.chapelHintTimer.reset();
+      this.audio.play('puzzleSolved');
+      this.showZoneBanner('Mirrors Aligned', 'Light beam reaches L4!');
+    } else {
+      this.showZoneBanner('Debug', `No active puzzle in Chapter ${ch}.`);
+    }
+    this.applyStoryFlagsToWorld();
+    this.autosave();
+  }
+
   private setPlaying(playing: boolean): void {
     this.playing = playing;
     this.input.setActive(playing);
-    this.ui.playOverlay.classList.toggle('hidden', playing);
-    if (!playing) {
+    if (playing) {
+      this.ui.playOverlay.classList.add('hidden');
+      this.ui.pause.root.classList.add('hidden');
+      this.ui.hudHint.classList.remove('hidden');
+    } else if (this.hasStartedOnce && !this.ending.isOpen && !this.memory.isOpen) {
+      this.ui.pause.sensitivityInput.value = String(this.config.camera.mouseSensitivity);
+      this.ui.pause.invertYCheckbox.checked = this.config.camera.invertY;
+      this.ui.pause.root.classList.remove('hidden');
+      this.loop.resetAccumulator();
+    } else if (!this.ending.isOpen && !this.memory.isOpen) {
       this.refreshTitleButtons();
+      this.ui.playOverlay.classList.remove('hidden');
       this.loop.resetAccumulator();
     }
     this.interaction.setSuppressed(
-      !playing || this.camera.isFreeCam || this.dialogue.isOpen || this.memory.isOpen,
+      !playing ||
+        this.camera.isFreeCam ||
+        this.dialogue.isOpen ||
+        this.memory.isOpen ||
+        this.ending.isOpen,
     );
   }
 
@@ -1334,6 +1487,7 @@ export class Game {
         pathTimerSec: this.pathTimerSec,
         pathTimerRunning: this.pathTimerRunning,
         freeCamActive: this.camera.isFreeCam,
+        storyFlags: this.storyState.snapshot,
       },
       performance.now(),
     );
