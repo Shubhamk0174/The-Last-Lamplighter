@@ -9,20 +9,12 @@ describe('dialogueValidator', () => {
     expect(result.valid).toBe(true);
   });
 
-  it('uses Indian Sagar Deep names and en-IN spellings with zero legacy names', () => {
+  it('uses Indian coastal names and en-IN spellings with zero legacy names', () => {
     const serialized = JSON.stringify(rawDialogue);
     for (const legacy of ['Bram', 'Nila', 'Pip', 'Elian', 'Wick', 'Hollowmere', 'Mira']) {
       expect(serialized, `legacy name "${legacy}" removed`).not.toContain(legacy);
     }
-    for (const name of [
-      'Govind Kaka',
-      'Kavita Didi',
-      'Karan',
-      'Hari Dada',
-      'Meera',
-      'Jugnu',
-      'Sagar Deep',
-    ]) {
+    for (const name of ['Govind Kaka', 'Kavita Didi', 'Karan', 'Hari Dada', 'Meera', 'Jugnu']) {
       expect(serialized, `expected "${name}" present`).toContain(name);
     }
   });

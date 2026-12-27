@@ -185,9 +185,9 @@ export const CHAPTER_TITLES: Record<1 | 2 | 3 | 4 | 5, string> = {
 
 export function deriveObjectiveText(flags: StoryFlags): string {
   if (flags.sunrise_complete || flags.ending_chosen === 'dawn') {
-    return 'Morning has returned to Sagar Deep';
+    return 'Morning has returned to the island';
   }
-  if (flags.soul_freed) return 'Dawn is coming to Sagar Deep';
+  if (flags.soul_freed) return 'Dawn is coming to the island';
   if (flags.lit_L5) return 'Speak with Hari Dada at the lighthouse';
   if (flags.turned_L5_valve) return 'Light Usha Lamp';
   if (flags.lit_L4) return 'Open the brass valve and light Usha Lamp';

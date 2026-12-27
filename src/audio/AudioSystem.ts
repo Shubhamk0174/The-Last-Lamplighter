@@ -18,64 +18,105 @@ export type AudioEvent =
 
 export type FootstepSurface = 'wood' | 'stone' | 'grass';
 
-interface StreamingTrack {
-  el: HTMLAudioElement;
-  currentGain: number;
+interface WebAudioLoop {
+  srcUrl: string;
+  buffer: AudioBuffer | null;
+  source: AudioBufferSourceNode | null;
+  gain: GainNode;
+  loading: boolean;
   targetGain: number;
+  currentScheduled: number;
 }
 
 /**
- * Hybrid audio engine for Sagar Deep:
- *  - Real CC0 recorded/composed background music & shoreline ambience (`./assets/audio/*.mp3`)
- *    crossfaded smoothly between Night (`Ambient Relaxing Loop`) and Dawn (`First Light Particles`),
- *    layered softly over shoreline ocean waves (`ocean_waves.mp3`) strictly near the coast.
- *  - Clean, lightweight Web Audio foley strictly for brief interactive SFX (clicks, chimes, steps).
+ * Low-latency, crackle-free mobile Web Audio engine for The Last Lamplighter:
+ *  - Uses `latencyHint: 'playback'` and native hardware sample rate so mobile Android/iOS
+ *    audio buffers never underrun during heavy WebGL frames.
+ *  - Streams/decodes ambient loops into sample-accurate `AudioBufferSourceNode`s with
+ *    hardware-smoothed `GainNode.setTargetAtTime()` crossfades (eliminating HTMLAudioElement
+ *    80 ms `volume` zipper clicks, iOS read-only `.volume` bugs, and multi-decoder contention).
+ *  - Lazy-loads `dawn_theme.mp3` only once dawn approaches (`atmosphereProgress >= 0.55`).
+ *  - Protects headroom with a soft `DynamicsCompressorNode` limiter and disconnects every
+ *    finished one-shot SFX node immediately to prevent zombie graph buildup.
  */
 export class AudioSystem {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
-  private nightTrack: StreamingTrack | null = null;
-  private dawnTrack: StreamingTrack | null = null;
-  private wavesTrack: StreamingTrack | null = null;
-  private fadeTimerId: number | null = null;
+  private nightLoop: WebAudioLoop | null = null;
+  private dawnLoop: WebAudioLoop | null = null;
+  private wavesLoop: WebAudioLoop | null = null;
 
   private unlocked = false;
+  private disposed = false;
   private volume = 0.25;
   private muted = false;
   private atmosphereProgress = 0;
   private shoreProximity = 1.0;
+  private lastFootstepMs = 0;
+  private lastRatchetMs = 0;
+  private readonly onResumeGestureBound: () => void;
+  private readonly onVisibilityBound: () => void;
+
+  constructor() {
+    this.onResumeGestureBound = () => {
+      if (this.unlocked && this.ctx?.state === 'suspended') {
+        void this.ctx.resume().catch(() => undefined);
+      }
+    };
+    this.onVisibilityBound = () => {
+      if (!document.hidden && this.unlocked && this.ctx?.state === 'suspended') {
+        void this.ctx.resume().catch(() => undefined);
+      }
+    };
+  }
 
   get currentVolume(): number {
     return this.volume;
   }
 
   setVolume(volume: number): void {
-    this.volume = Math.max(0, Math.min(1, volume));
+    const next = Math.max(0, Math.min(1, volume));
+    if (Math.abs(next - this.volume) < 0.002) return;
+    this.volume = next;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
+      this.masterGain.gain.setTargetAtTime(
+        this.muted ? 0 : this.volume,
+        this.ctx.currentTime,
+        0.035,
+      );
     }
-    this.applyTrackVolumesImmediate();
   }
 
   setAtmosphereMood(progress: number, _l5Lit: boolean): void {
-    this.atmosphereProgress = Math.max(0, Math.min(1, progress));
+    const clamped = Math.max(0, Math.min(1, progress));
+    if (Math.abs(clamped - this.atmosphereProgress) < 0.008) return;
+    this.atmosphereProgress = clamped;
     this.updateTrackTargets();
+    if (this.unlocked && this.dawnLoop && clamped >= 0.55) {
+      this.ensureLoopLoaded(this.dawnLoop);
+    }
   }
 
-  /** Scales real coastal ocean wave loudness cleanly by distance to shoreline (0 = inland silent, 1 = shore/pier). */
+  /** Scales coastal ocean wave loudness cleanly by distance to shoreline (0 = silent inland, 1 = shore). */
   setShoreProximity(proximity: number): void {
-    this.shoreProximity = Math.max(0, Math.min(1, proximity));
+    const clamped = Math.max(0, Math.min(1, proximity));
+    if (Math.abs(clamped - this.shoreProximity) < 0.015) return;
+    this.shoreProximity = clamped;
     this.updateTrackTargets();
   }
 
   unlock(): void {
+    if (this.disposed) return;
     if (this.unlocked) {
       if (this.ctx?.state === 'suspended') {
         void this.ctx.resume().catch(() => undefined);
       }
-      this.ensureTracksPlaying();
+      this.syncLoopPlayback();
       return;
     }
     this.unlocked = true;
@@ -84,25 +125,59 @@ export class AudioSystem {
       const win = window as unknown as { webkitAudioContext?: typeof AudioContext };
       const Ctx: typeof AudioContext | undefined =
         typeof AudioContext !== 'undefined' ? AudioContext : win.webkitAudioContext;
-      if (Ctx) {
+      if (!Ctx) return;
+
+      try {
+        // Larger playback buffer stops mobile Android/iOS crackling when frames spike >10 ms.
+        this.ctx = new Ctx({ latencyHint: 'playback' });
+      } catch {
         this.ctx = new Ctx();
-        this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = this.muted ? 0 : this.volume;
-        this.masterGain.connect(this.ctx.destination);
-        this.noiseBuffer = this.createNoiseBuffer(this.ctx, 1.5);
       }
+
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume().catch(() => undefined);
+      }
+
+      // Soft safety limiter prevents stacked footsteps/chimes/music from clipping past 0 dBFS.
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -10;
+      this.compressor.knee.value = 18;
+      this.compressor.ratio.value = 4;
+      this.compressor.attack.value = 0.006;
+      this.compressor.release.value = 0.14;
+
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+
+      this.musicBus = this.ctx.createGain();
+      this.musicBus.gain.value = 0.85;
+
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.gain.value = 0.9;
+
+      this.musicBus.connect(this.masterGain);
+      this.sfxBus.connect(this.masterGain);
+      this.masterGain.connect(this.compressor);
+      this.compressor.connect(this.ctx.destination);
+
+      this.noiseBuffer = this.createNoiseBuffer(this.ctx, 1.5);
+      this.initMusicLoops();
+
+      window.addEventListener('pointerdown', this.onResumeGestureBound, { passive: true });
+      window.addEventListener('touchstart', this.onResumeGestureBound, { passive: true });
+      document.addEventListener('visibilitychange', this.onVisibilityBound);
     } catch {
       this.ctx = null;
     }
-
-    this.initMusicTracks();
-    this.updateTrackTargets();
-    this.ensureTracksPlaying();
   }
 
   playFootstep(surface: FootstepSurface): void {
-    if (!this.ctx || !this.masterGain || this.muted || this.volume <= 0.001) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.volume <= 0.001) return;
     if (this.ctx.state === 'suspended') return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastFootstepMs < 110) return;
+    this.lastFootstepMs = nowMs;
+
     const t = this.ctx.currentTime;
     const jitter = 0.92 + Math.random() * 0.16;
 
@@ -118,7 +193,7 @@ export class AudioSystem {
   }
 
   play(event: AudioEvent): void {
-    if (!this.ctx || !this.masterGain || this.muted || this.volume <= 0.001) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.volume <= 0.001) return;
     if (this.ctx.state === 'suspended') return;
 
     const t = this.ctx.currentTime;
@@ -149,10 +224,14 @@ export class AudioSystem {
         this.tone(220, 175, 0.15, 'triangle', 0.06, t + 0.12);
         this.tone(293.66, 268, 0.2, 'triangle', 0.052, t + 0.25);
         break;
-      case 'mirrorRatchet':
+      case 'mirrorRatchet': {
+        const nowMs = performance.now();
+        if (nowMs - this.lastRatchetMs < 90) return;
+        this.lastRatchetMs = nowMs;
         this.tone(420, 520, 0.055, 'triangle', 0.065, t);
         this.noiseBurst(1600, 0.035, 0.022, t + 0.02);
         break;
+      }
       case 'lampLit':
         this.tone(220.0, 220.0, 1.5, 'sine', 0.105, t);
         this.tone(293.66, 293.66, 1.45, 'sine', 0.085, t + 0.06);
@@ -191,92 +270,136 @@ export class AudioSystem {
   }
 
   dispose(): void {
-    if (this.fadeTimerId !== null) {
-      window.clearInterval(this.fadeTimerId);
-      this.fadeTimerId = null;
+    this.disposed = true;
+    window.removeEventListener('pointerdown', this.onResumeGestureBound);
+    window.removeEventListener('touchstart', this.onResumeGestureBound);
+    document.removeEventListener('visibilitychange', this.onVisibilityBound);
+
+    for (const loop of [this.nightLoop, this.dawnLoop, this.wavesLoop]) {
+      if (!loop) continue;
+      this.stopLoopSource(loop);
+      loop.gain.disconnect();
+      loop.buffer = null;
     }
-    for (const tr of [this.nightTrack, this.dawnTrack, this.wavesTrack]) {
-      if (!tr) continue;
-      try {
-        tr.el.pause();
-        tr.el.src = '';
-      } catch {
-        // Ignore teardown errors
-      }
-    }
-    this.nightTrack = null;
-    this.dawnTrack = null;
-    this.wavesTrack = null;
+    this.nightLoop = null;
+    this.dawnLoop = null;
+    this.wavesLoop = null;
+    this.musicBus?.disconnect();
+    this.sfxBus?.disconnect();
+    this.masterGain?.disconnect();
+    this.compressor?.disconnect();
+    this.musicBus = null;
+    this.sfxBus = null;
+    this.masterGain = null;
+    this.compressor = null;
     this.noiseBuffer = null;
+
     if (this.ctx) {
       void this.ctx.close().catch(() => undefined);
       this.ctx = null;
-      this.masterGain = null;
     }
   }
 
-  private initMusicTracks(): void {
-    const makeTrack = (src: string): StreamingTrack => {
-      const el = new Audio(src);
-      el.loop = true;
-      el.preload = 'auto';
-      el.volume = 0;
-      return { el, currentGain: 0, targetGain: 0 };
+  private initMusicLoops(): void {
+    const ctx = this.ctx;
+    const musicBus = this.musicBus;
+    if (!ctx || !musicBus) return;
+    const makeLoop = (srcUrl: string): WebAudioLoop => {
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(musicBus);
+      return {
+        srcUrl,
+        buffer: null,
+        source: null,
+        gain,
+        loading: false,
+        targetGain: 0,
+        currentScheduled: -1,
+      };
     };
 
-    this.nightTrack = makeTrack('./assets/audio/night_mystery.mp3');
-    this.dawnTrack = makeTrack('./assets/audio/dawn_theme.mp3');
-    this.wavesTrack = makeTrack('./assets/audio/ocean_waves.mp3');
+    this.nightLoop = makeLoop('./assets/audio/night_mystery.mp3');
+    this.dawnLoop = makeLoop('./assets/audio/dawn_theme.mp3');
+    this.wavesLoop = makeLoop('./assets/audio/ocean_waves.mp3');
 
-    // Smooth crossfade loop (handles night -> dawn mood shifts cleanly!)
-    this.fadeTimerId = window.setInterval(() => {
-      const step = 0.05;
-      for (const tr of [this.nightTrack, this.dawnTrack, this.wavesTrack]) {
-        if (!tr) continue;
-        tr.currentGain += (tr.targetGain - tr.currentGain) * step;
-        if (Math.abs(tr.targetGain - tr.currentGain) < 0.002) {
-          tr.currentGain = tr.targetGain;
-        }
-        const effective = this.muted ? 0 : Math.max(0, Math.min(1, tr.currentGain * this.volume));
-        tr.el.volume = effective;
-        if (effective > 0.003 && tr.el.paused && this.unlocked) {
-          void tr.el.play().catch(() => undefined);
-        } else if (effective <= 0.001 && !tr.el.paused) {
-          tr.el.pause();
-        }
-      }
-    }, 80);
+    this.updateTrackTargets();
+    this.ensureLoopLoaded(this.nightLoop);
+    this.ensureLoopLoaded(this.wavesLoop);
+    if (this.atmosphereProgress >= 0.55) {
+      this.ensureLoopLoaded(this.dawnLoop);
+    }
+  }
+
+  private ensureLoopLoaded(loop: WebAudioLoop): void {
+    if (!this.ctx || this.disposed || loop.buffer || loop.loading) return;
+    loop.loading = true;
+    void fetch(loop.srcUrl)
+      .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((arr) => {
+        if (this.disposed || !this.ctx) return null;
+        return this.ctx.decodeAudioData(arr);
+      })
+      .then((decoded) => {
+        if (!decoded || this.disposed) return;
+        loop.buffer = decoded;
+        this.syncLoopPlayback();
+      })
+      .catch(() => {
+        // Keep game running silently if audio fails to load or decode.
+      })
+      .finally(() => {
+        loop.loading = false;
+      });
   }
 
   private updateTrackTargets(): void {
     const dawnBlend = Math.max(0, Math.min(1, (this.atmosphereProgress - 0.78) / 0.18));
-    if (this.nightTrack) {
-      this.nightTrack.targetGain = 0.42 * (1 - dawnBlend);
+    if (this.nightLoop) {
+      this.nightLoop.targetGain = 0.44 * (1 - dawnBlend);
     }
-    if (this.dawnTrack) {
-      this.dawnTrack.targetGain = 0.46 * dawnBlend;
+    if (this.dawnLoop) {
+      this.dawnLoop.targetGain = 0.48 * dawnBlend;
     }
-    if (this.wavesTrack) {
-      // Audible strictly near the shoreline/pier; fades down to silence inland.
+    if (this.wavesLoop) {
       const baseWave = 0.24 + dawnBlend * 0.06;
-      this.wavesTrack.targetGain = baseWave * this.shoreProximity * this.shoreProximity;
+      this.wavesLoop.targetGain = baseWave * this.shoreProximity * this.shoreProximity;
     }
+    this.syncLoopPlayback();
   }
 
-  private applyTrackVolumesImmediate(): void {
-    for (const tr of [this.nightTrack, this.dawnTrack, this.wavesTrack]) {
-      if (!tr) continue;
-      tr.el.volume = this.muted ? 0 : Math.max(0, Math.min(1, tr.currentGain * this.volume));
-    }
-  }
+  private syncLoopPlayback(): void {
+    if (!this.ctx || this.disposed) return;
+    const now = this.ctx.currentTime;
+    for (const loop of [this.nightLoop, this.dawnLoop, this.wavesLoop]) {
+      if (!loop) continue;
+      if (Math.abs(loop.targetGain - loop.currentScheduled) > 0.002) {
+        loop.currentScheduled = loop.targetGain;
+        loop.gain.gain.cancelScheduledValues(now);
+        loop.gain.gain.setTargetAtTime(loop.targetGain, now, loop.targetGain > 0.002 ? 0.35 : 0.45);
+      }
 
-  private ensureTracksPlaying(): void {
-    for (const tr of [this.nightTrack, this.dawnTrack, this.wavesTrack]) {
-      if (!tr || tr.targetGain <= 0.003) continue;
-      if (tr.el.paused) {
-        void tr.el.play().catch(() => undefined);
+      if (loop.buffer && !loop.source && loop.targetGain > 0.002) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = loop.buffer;
+        src.loop = true;
+        src.connect(loop.gain);
+        src.start(now);
+        loop.source = src;
       }
     }
+  }
+
+  private stopLoopSource(loop: WebAudioLoop): void {
+    if (!loop.source) return;
+    const src = loop.source;
+    loop.source = null;
+    try {
+      src.stop();
+    } catch {
+      // Ignore already-stopped source errors.
+    }
+    src.disconnect();
   }
 
   private createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
@@ -292,22 +415,34 @@ export class AudioSystem {
     return buffer;
   }
 
-  private noiseBurst(filterFreq: number, durationSec: number, peakGain: number, startTime: number): void {
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+  private noiseBurst(
+    filterFreq: number,
+    durationSec: number,
+    peakGain: number,
+    startTime: number,
+  ): void {
+    if (!this.ctx || !this.sfxBus || !this.noiseBuffer) return;
+    const t0 = Math.max(this.ctx.currentTime, startTime);
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(filterFreq, startTime);
+    filter.frequency.setValueAtTime(filterFreq, t0);
     filter.Q.value = 1.0;
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durationSec);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
-    src.start(startTime, Math.random() * 0.8, durationSec + 0.04);
+    gain.connect(this.sfxBus);
+    src.onended = () => {
+      src.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+    const maxOffset = Math.max(0, this.noiseBuffer.duration - durationSec - 0.05);
+    src.start(t0, Math.random() * maxOffset, durationSec + 0.03);
   }
 
   private tone(
@@ -318,20 +453,25 @@ export class AudioSystem {
     peakGain: number,
     startTime: number,
   ): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.sfxBus) return;
+    const t0 = Math.max(this.ctx.currentTime, startTime);
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freqStart, startTime);
+    osc.frequency.setValueAtTime(freqStart, t0);
     if (freqEnd !== freqStart) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), startTime + durationSec);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + durationSec);
     }
-    gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + Math.min(0.08, durationSec * 0.15));
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peakGain, t0 + Math.min(0.08, durationSec * 0.15));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durationSec);
     osc.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(startTime);
-    osc.stop(startTime + durationSec + 0.04);
+    gain.connect(this.sfxBus);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+    osc.start(t0);
+    osc.stop(t0 + durationSec + 0.03);
   }
 }

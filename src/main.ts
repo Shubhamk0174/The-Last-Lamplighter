@@ -3,10 +3,12 @@ import { Game } from './core/Game';
 import { SaveSystem } from './core/SaveSystem';
 import { IntroPrologue } from './story/IntroPrologue';
 
-function isWebGL2Available(canvas: HTMLCanvasElement): boolean {
+function isWebGL2Available(): boolean {
   try {
-    const context = canvas.getContext('webgl2', {
-      antialias: true,
+    // Probe on a disposable offscreen canvas so #game-canvas context attributes
+    // (such as mobile `antialias: false`) are never prematurely locked in.
+    const probe = document.createElement('canvas');
+    const context = probe.getContext('webgl2', {
       alpha: false,
       depth: true,
       stencil: false,
@@ -86,7 +88,7 @@ async function bootstrap(): Promise<void> {
     errorOverlay.classList.remove('hidden');
   };
 
-  if (!isWebGL2Available(canvas)) {
+  if (!isWebGL2Available()) {
     showError(
       'WebGL2 is not available in this browser or device. Please enable hardware acceleration or use a current desktop browser.',
     );

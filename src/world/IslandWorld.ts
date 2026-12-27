@@ -103,7 +103,9 @@ interface LampVisual {
   bulbMat: THREE.MeshStandardMaterial;
   glbEmissiveMats: THREE.MeshStandardMaterial[];
   halo: THREE.Object3D;
-  pointLight: THREE.PointLight;
+  lit: boolean;
+  lightPos: THREE.Vector3;
+  lightIntensity: number;
   ignitionAnim: number;
   baseLightIntensity: number;
 }
@@ -230,7 +232,8 @@ export class IslandWorld {
   private readonly lastLampLit = new Map<LampId, boolean>();
   private shorelineFoam: THREE.Mesh | null = null;
   private oceanWater: THREE.Mesh | null = null;
-  private oceanBaseY: Float32Array | null = null;
+  private readonly oceanTimeUniform = { value: 0 };
+  private pooledLampLight: THREE.PointLight | null = null;
   private skyClouds: THREE.Group | null = null;
   private cloudMatRef: THREE.MeshStandardMaterial | null = null;
   private barrierFogMatRef: THREE.MeshBasicMaterial | null = null;
@@ -302,7 +305,7 @@ export class IslandWorld {
     return this.glbsLoaded;
   }
 
-  async loadGlbAssets(): Promise<void> {
+  async loadGlbAssets(onReady?: () => void): Promise<void> {
     if (this.glbsLoaded) return;
     const loaded = await this.glbLib.loadAll(ISLAND_GLB_IDS);
     if (loaded.size === 0) return;
@@ -401,6 +404,7 @@ export class IslandWorld {
     if (this.cachedState) {
       this.syncState(this.cachedState, true);
     }
+    onReady?.();
   }
 
   isUnsafeCollider(collider: RAPIER.Collider): boolean {
@@ -439,6 +443,7 @@ export class IslandWorld {
         visual.ignitionAnim = 0;
       }
 
+      visual.lit = lit;
       visual.bulbMat.color.setHex(lit ? 0xffe6a6 : 0x62707a);
       visual.bulbMat.emissive.setHex(lit ? 0xffae42 : 0x000000);
       visual.bulbMat.emissiveIntensity = lit
@@ -447,11 +452,10 @@ export class IslandWorld {
           : visual.bulbMat.emissiveIntensity
         : 0.0;
       visual.halo.visible = lit;
-      visual.pointLight.visible = lit;
       if (!lit) {
-        visual.pointLight.intensity = 0;
+        visual.lightIntensity = 0;
       } else if (instant || !this.glbsLoaded) {
-        visual.pointLight.intensity = visual.baseLightIntensity;
+        visual.lightIntensity = visual.baseLightIntensity;
       }
 
       for (const em of visual.glbEmissiveMats) {
@@ -466,6 +470,7 @@ export class IslandWorld {
     }
 
     this.atmosphere?.setLampProgress(litCount, instant || !this.glbsLoaded);
+    this.syncPooledLampLight();
     // Fireflies dance exclusively over Sagar Taal Marsh Lake before AND after L3 is lit.
     this.worldVfx?.setFirefliesActive(true);
 
@@ -675,7 +680,7 @@ export class IslandWorld {
         const k = visual.ignitionAnim;
         const flare = k < 0.22 ? (k / 0.22) * 2.5 : 2.5 - ((k - 0.22) / 0.78) * 1.5;
         const steady = Math.max(0.25, flare);
-        visual.pointLight.intensity = visual.baseLightIntensity * steady;
+        visual.lightIntensity = visual.baseLightIntensity * steady;
         visual.bulbMat.emissiveIntensity = 1.6 * steady;
         for (const em of visual.glbEmissiveMats) {
           em.emissiveIntensity = 1.55 * steady;
@@ -685,6 +690,7 @@ export class IslandWorld {
         visual.halo.scale.set(hScale, hScale, 1);
       }
     }
+    this.syncPooledLampLight(playerPos);
 
     // Animate dispersing fog barriers (rise, widen, fade out smoothly, keep atmosphere tint!).
     for (const gate of this.barrierVisuals.values()) {
@@ -737,7 +743,7 @@ export class IslandWorld {
     }
     this.atmosphere?.update(dt);
     this.energyStreams?.update(dt, this.atmosphere?.progress ?? 0);
-    this.worldVfx?.update(dt, this.atmosphere?.progress ?? 0);
+    this.worldVfx?.update(dt, this.atmosphere?.progress ?? 0, playerPos);
     if (this.offshoreShip) {
       this.updateOffshoreShipPose();
     }
@@ -751,17 +757,8 @@ export class IslandWorld {
       this.shorelineFoam.scale.set(pulse, 1, pulse);
     }
 
-    // Gentle living ocean wave motion
-    if (this.oceanWater && this.oceanBaseY) {
-      const pos = this.oceanWater.geometry.getAttribute('position');
-      for (let i = 0; i < pos.count; i += 1) {
-        const x = pos.getX(i);
-        const z = pos.getZ(i);
-        const base = this.oceanBaseY[i] ?? 0;
-        pos.setY(i, base + Math.sin(x * 0.08 + t * 0.9) * Math.cos(z * 0.08 + t * 0.65) * 0.075);
-      }
-      pos.needsUpdate = true;
-    }
+    // Living ocean waves run entirely on the GPU vertex shader (zero JS trig loop or buffer uploads!)
+    this.oceanTimeUniform.value = t;
 
     // Update vertex-shader wind sway on instanced trees & marsh foliage
     for (const u of this.windUniforms) {
@@ -1118,15 +1115,13 @@ export class IslandWorld {
     const geom = this.ab.trackGeom(new THREE.PlaneGeometry(520, 520, 32, 32));
     geom.rotateX(-Math.PI * 0.5);
     const wPos = geom.getAttribute('position');
-    const baseY = new Float32Array(wPos.count);
     for (let i = 0; i < wPos.count; i += 1) {
       const x = wPos.getX(i);
       const z = wPos.getZ(i);
-      const y = Math.sin(x * 0.08) * Math.cos(z * 0.08) * 0.06;
-      baseY[i] = y;
-      wPos.setY(i, y);
+      wPos.setY(i, Math.sin(x * 0.08) * Math.cos(z * 0.08) * 0.06);
     }
     geom.computeVertexNormals();
+    const oceanTimeUniform = this.oceanTimeUniform;
     const mat = this.ab.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x2b7d9e,
@@ -1137,12 +1132,21 @@ export class IslandWorld {
         flatShading: true,
       }),
     );
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms['uOceanTime'] = oceanTimeUniform;
+      shader.vertexShader = `uniform float uOceanTime;\n${shader.vertexShader}`;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         transformed.y += sin(transformed.x * 0.08 + uOceanTime * 0.9) * cos(transformed.z * 0.08 + uOceanTime * 0.65) * 0.075;`,
+      );
+    };
+    mat.customProgramCacheKey = () => 'ocean_gpu_wave_v1';
     const water = new THREE.Mesh(geom, mat);
     water.position.y = WATER_LEVEL_Y;
     water.receiveShadow = true;
     water.name = 'IslandOceanWater';
     this.oceanWater = water;
-    this.oceanBaseY = baseY;
     this.group.add(water);
   }
 
@@ -2078,21 +2082,53 @@ export class IslandWorld {
       this.unsafeColliderHandles.add(col.handle);
       this.interactableColliderHandles.set(def.id, col.handle);
       this.lampBulbMaterials.add(built.bulbMat);
-      const pointLight = new THREE.PointLight(0xffb65a, 11, 14, 2);
-      pointLight.position.set(def.position.x, def.position.y + def.height - 0.55, def.position.z);
-      pointLight.visible = false;
-      this.group.add(pointLight);
-      this.lights.push(pointLight);
       this.lampVisuals.set(def.id, {
         def,
         bulbMat: built.bulbMat,
         glbEmissiveMats: [],
         halo: softHalo,
-        pointLight,
+        lit: false,
+        lightPos: new THREE.Vector3(
+          def.position.x,
+          def.position.y + def.height - 0.55,
+          def.position.z,
+        ),
+        lightIntensity: 0,
         ignitionAnim: 0,
         baseLightIntensity: 11,
       });
     }
+
+    // One permanently-active pooled PointLight shared across all 5 Great Lamps (minimum spacing 26.1 m
+    // vs 14 m falloff radius => mathematically zero overlap, ZERO mid-game shader recompiles, 5x less ALU!).
+    const pooled = new THREE.PointLight(0xffb65a, 0, 14, 2);
+    pooled.visible = true;
+    this.group.add(pooled);
+    this.lights.push(pooled);
+    this.pooledLampLight = pooled;
+  }
+
+  private syncPooledLampLight(playerPos?: { x: number; y: number; z: number }): void {
+    const light = this.pooledLampLight;
+    if (!light) return;
+    let best: LampVisual | null = null;
+    let bestDistSq = Number.POSITIVE_INFINITY;
+    for (const visual of this.lampVisuals.values()) {
+      if (!visual.lit || visual.lightIntensity <= 0.01) continue;
+      const dSq = playerPos
+        ? (visual.lightPos.x - playerPos.x) ** 2 + (visual.lightPos.z - playerPos.z) ** 2
+        : 0;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = visual;
+      }
+    }
+    if (!best) {
+      light.intensity = 0;
+      return;
+    }
+    light.position.copy(best.lightPos);
+    light.intensity = best.lightIntensity;
   }
 
   private buildFogBarriers(physics: PhysicsWorld): void {

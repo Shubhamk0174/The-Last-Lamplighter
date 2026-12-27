@@ -1,5 +1,5 @@
 const PROLOGUE_LINES: readonly string[] = [
-  "For generations, Sagar Deep's lighthouse kept every boat off the black rocks.",
+  "For generations, the island's lighthouse kept every boat off the black rocks.",
   'Then the mist rolled in, and the five village lamps went dark one by one.',
   'Now the keeper is gone, his spirit bound to the tower, waiting for someone to strike the first match.',
 ];

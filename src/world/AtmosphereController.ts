@@ -369,17 +369,17 @@ export class AtmosphereController {
             }
           }
 
-          // Moon disc & soft silver coastal halo framed behind the island
+          // Moon disc & soft silver coastal halo framed behind the island (uMoonDir is pre-normalized on CPU)
           if (uMoonAlpha > 0.01) {
-            float mDot = max(dot(dir, normalize(uMoonDir)), 0.0);
+            float mDot = max(dot(dir, uMoonDir), 0.0);
             float mHalo = pow(mDot, 10.0) * 0.22 + pow(mDot, 56.0) * 0.36;
             float mDisc = smoothstep(0.9974, 0.9988, mDot);
             col += uMoonColor * (mHalo + mDisc * 1.05) * uMoonAlpha;
           }
 
-          // Rising golden sun orb & warm horizon bloom
+          // Rising golden sun orb & warm horizon bloom (uSunDir is pre-normalized on CPU)
           if (uSunAlpha > 0.01) {
-            float sDot = max(dot(dir, normalize(uSunDir)), 0.0);
+            float sDot = max(dot(dir, uSunDir), 0.0);
             float sGlow = pow(sDot, 8.0) * 0.30 + pow(sDot, 48.0) * 0.42;
             float sDisc = smoothstep(0.9962, 0.9984, sDot);
             col += uSunColor * (sGlow + sDisc * 1.15) * uSunAlpha;
@@ -407,15 +407,22 @@ export class AtmosphereController {
       for (const m of mats) {
         if (!(m instanceof THREE.MeshStandardMaterial)) continue;
         if (m.name.includes('WindowGlow')) {
-          if (!this.windowGlowMats.includes(m)) this.windowGlowMats.push(m);
+          if (!this.windowGlowMats.includes(m)) {
+            m.emissive.setHex(0xffb14a);
+            this.windowGlowMats.push(m);
+          }
         } else if (m.name.includes('HarborShip_Lantern')) {
-          if (!this.harborShipLanternMats.includes(m)) this.harborShipLanternMats.push(m);
+          if (!this.harborShipLanternMats.includes(m)) {
+            m.emissive.setHex(0xffbe63);
+            this.harborShipLanternMats.push(m);
+          }
         } else if (
           (m.name.includes('BLD_BAKERY_Emissive') ||
             m.name.includes('BLD_ORCHARD_SHED_Emissive') ||
             m.name.includes('BLD_KEEPER_COTTAGE_Emissive')) &&
           !this.porchLightMats.includes(m)
         ) {
+          m.emissive.setHex(0xffb85c);
           this.porchLightMats.push(m);
         }
       }
@@ -425,6 +432,7 @@ export class AtmosphereController {
   registerPathLanternMaterials(mats: THREE.MeshStandardMaterial[]): void {
     for (const m of mats) {
       if (!this.pathLanternMats.includes(m)) {
+        m.emissive.setHex(0xffb855);
         this.pathLanternMats.push(m);
       }
     }
@@ -536,7 +544,9 @@ export class AtmosphereController {
     this.uniforms.uSunAlpha.value = lerp(k0.sunAlpha, k1.sunAlpha, t);
 
     const sunT = clamp01((p - 0.55) / 0.45);
-    this.sunDir.set(lerp(0.92, 0.78, sunT), lerp(-0.04, 0.36, sunT), lerp(-0.34, -0.22, sunT)).normalize();
+    this.sunDir
+      .set(lerp(0.92, 0.78, sunT), lerp(-0.04, 0.36, sunT), lerp(-0.34, -0.22, sunT))
+      .normalize();
     this.uniforms.uSunDir.value.copy(this.sunDir);
 
     // Fog dissipation: misty midnight indigo -> crystal golden morning
@@ -574,7 +584,9 @@ export class AtmosphereController {
     }
     if (this.refs.barrierFogMat) {
       // Tint unlit barrier mist curtains to match scene fog (prevents bright white slabs at night!)
-      this.refs.barrierFogMat.color.copy(this.refs.fog.color).lerp(this.tmpB.setHex(0xadc6dc), 0.32);
+      this.refs.barrierFogMat.color
+        .copy(this.refs.fog.color)
+        .lerp(this.tmpB.setHex(0xadc6dc), 0.32);
       this.refs.barrierFogMat.opacity = lerp(0.56, 0.62, p);
     }
 
@@ -586,30 +598,29 @@ export class AtmosphereController {
   }
 
   private updateEmissives(p: number): void {
-    const flicker = 0.93 + Math.sin(this.elapsed * 3.1) * 0.04 + Math.cos(this.elapsed * 5.7) * 0.03;
+    const flicker =
+      0.93 + Math.sin(this.elapsed * 3.1) * 0.04 + Math.cos(this.elapsed * 5.7) * 0.03;
     const isVillageWarm = this.lampsLitCount >= 1 || p >= 0.18;
     const morningDim = 1.0 - clamp01((p - 0.85) / 0.15) * 0.78;
     const winLevel = isVillageWarm ? 1.55 * morningDim * flicker : 0.06;
     this.lastWindowGlow = winLevel;
 
     for (const m of this.windowGlowMats) {
-      m.emissive.setHex(0xffb14a);
       m.emissiveIntensity = winLevel;
     }
+    const porchIntensity = (isVillageWarm ? 1.6 : 0.45) * Math.max(0.25, morningDim) * flicker;
     for (const m of this.porchLightMats) {
-      m.emissive.setHex(0xffb85c);
-      m.emissiveIntensity = (isVillageWarm ? 1.6 : 0.45) * Math.max(0.25, morningDim) * flicker;
+      m.emissiveIntensity = porchIntensity;
     }
     // Path lanterns always cast a warm guiding amber glow through the night fog
     const pathGlow = (0.32 + (1 - clamp01((p - 0.82) / 0.18)) * 1.15) * flicker;
     for (const m of this.pathLanternMats) {
-      m.emissive.setHex(0xffb855);
       m.emissiveIntensity = pathGlow;
     }
     // Lost offshore ship's lanterns glow steadily in the mist
+    const shipGlow = (0.45 + (1 - clamp01((p - 0.85) / 0.15)) * 1.45) * flicker;
     for (const m of this.harborShipLanternMats) {
-      m.emissive.setHex(0xffbe63);
-      m.emissiveIntensity = (0.45 + (1 - clamp01((p - 0.85) / 0.15)) * 1.45) * flicker;
+      m.emissiveIntensity = shipGlow;
     }
   }
 }

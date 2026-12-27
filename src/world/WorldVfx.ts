@@ -19,7 +19,14 @@ interface BurstEffect {
   velocities?: Float32Array;
   flash?: THREE.Sprite;
   flashMat?: THREE.SpriteMaterial;
-  puffs?: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial; vx: number; vy: number; vz: number; baseScale: number }[];
+  puffs?: {
+    sprite: THREE.Sprite;
+    mat: THREE.SpriteMaterial;
+    vx: number;
+    vy: number;
+    vz: number;
+    baseScale: number;
+  }[];
   age: number;
   duration: number;
 }
@@ -94,7 +101,14 @@ export class WorldVfx {
       sprite.position.set(x, y, z);
       sprite.scale.set(scale * 1.45, scale * 0.65, 1);
       this.group.add(sprite);
-      this.mistPuffs.push({ sprite, baseX: x, baseY: y, baseZ: z, phase: i * 1.13, baseScale: scale });
+      this.mistPuffs.push({
+        sprite,
+        baseX: x,
+        baseY: y,
+        baseZ: z,
+        phase: i * 1.13,
+        baseScale: scale,
+      });
     });
 
     // 2. Soft golden firefly/flare glow sprite
@@ -272,7 +286,7 @@ export class WorldVfx {
     const puffs: NonNullable<BurstEffect['puffs']> = [];
     const puffCount = 10;
     for (let i = 0; i < puffCount; i += 1) {
-      const u = (i / (puffCount - 1)) - 0.5;
+      const u = i / (puffCount - 1) - 0.5;
       const mat = new THREE.SpriteMaterial({
         map: this.mistTex,
         color: i % 3 === 0 ? 0xf2dfc0 : 0xd2e4f0,
@@ -402,7 +416,11 @@ export class WorldVfx {
     this.bursts.push({ ring, ringMat, sparks, sparkMat, velocities, age: 0, duration: 1.25 });
   }
 
-  update(dt: number, atmosphereProgress: number): void {
+  update(
+    dt: number,
+    atmosphereProgress: number,
+    playerPos?: { x: number; y: number; z: number },
+  ): void {
     this.elapsed += dt;
     const t = this.elapsed;
 
@@ -428,19 +446,23 @@ export class WorldVfx {
     this.fireflies.visible = this.fireflyAlpha > 0.01;
     if (this.fireflies.visible) {
       this.fireflyMat.opacity = this.fireflyAlpha * (0.78 + Math.sin(t * 2.4) * 0.2);
-      const posAttr = this.fireflies.geometry.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < posAttr.count; i += 1) {
-        const bx = this.fireflyBase[i * 3] ?? 0;
-        const by = this.fireflyBase[i * 3 + 1] ?? 2;
-        const bz = this.fireflyBase[i * 3 + 2] ?? 0;
-        posAttr.setXYZ(
-          i,
-          bx + Math.sin(t * 0.65 + i * 0.9) * 0.85,
-          by + Math.sin(t * 1.15 + i * 1.3) * 0.42,
-          bz + Math.cos(t * 0.58 + i * 1.1) * 0.85,
-        );
+      // Skip 88-vertex CPU trig + bufferSubData upload when player is far from Sagar Taal Marsh.
+      const nearMarsh = !playerPos || Math.hypot(playerPos.x - 34.0, playerPos.z - 0.5) < 36.0;
+      if (nearMarsh) {
+        const posAttr = this.fireflies.geometry.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < posAttr.count; i += 1) {
+          const bx = this.fireflyBase[i * 3] ?? 0;
+          const by = this.fireflyBase[i * 3 + 1] ?? 2;
+          const bz = this.fireflyBase[i * 3 + 2] ?? 0;
+          posAttr.setXYZ(
+            i,
+            bx + Math.sin(t * 0.65 + i * 0.9) * 0.85,
+            by + Math.sin(t * 1.15 + i * 1.3) * 0.42,
+            bz + Math.cos(t * 0.58 + i * 1.1) * 0.85,
+          );
+        }
+        posAttr.needsUpdate = true;
       }
-      posAttr.needsUpdate = true;
     }
 
     // 3. Advance active event bursts

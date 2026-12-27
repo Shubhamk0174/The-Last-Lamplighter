@@ -227,7 +227,7 @@
       "speaker": "Kavita Didi",
       "speakerRole": "Baker",
       "portraitColor": "#c97455",
-      "text": "Thank you for bringing Sagar Deep back to daylight, Meera."
+      "text": "Thank you for bringing the island back to daylight, Meera."
     },
     "dlg_pole_pickup": {
       "speaker": "Lamp Pole",
@@ -506,11 +506,11 @@
       "speaker": "Hari Dada",
       "speakerRole": "Keeper",
       "portraitColor": "#f4dfa8",
-      "text": "Take care of Sagar Deep. Keep the oil dry and the wick trimmed before the next storm.",
+      "text": "Take care of the island. Keep the oil dry and the wick trimmed before the next storm.",
       "next": "dlg_hari_blessing_2"
     },
     "dlg_hari_blessing_2": {
-      "speaker": "Sagar Deep",
+      "speaker": "The Island",
       "speakerRole": "",
       "portraitColor": "#ffe084",
       "text": "Hari Dada nods once, and his outline softens into rising golden sparks."

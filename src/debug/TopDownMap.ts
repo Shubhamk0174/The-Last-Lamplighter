@@ -103,7 +103,7 @@ export class TopDownMap {
     titleGroup.className = 'map-title-group';
     const title = document.createElement('h2');
     title.className = 'map-title';
-    title.textContent = 'Sagar Deep';
+    title.textContent = 'The Last Lamplighter';
     const subtitle = document.createElement('span');
     subtitle.className = 'map-subtitle';
     subtitle.textContent = 'Coastal chart';

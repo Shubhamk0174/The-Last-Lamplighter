@@ -62,7 +62,7 @@ describe('StoryState', () => {
 
     state.setFlags({ sunrise_complete: true, ending_chosen: 'dawn' });
     view = state.derive();
-    expect(view.objective).toContain('Sagar Deep');
+    expect(view.objective).toContain('the island');
     expect(state.getEnding()).toBe('dawn');
   });
 

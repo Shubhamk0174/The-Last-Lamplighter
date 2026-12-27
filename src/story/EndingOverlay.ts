@@ -9,7 +9,7 @@ export interface EndingUiElements {
 }
 
 const DAWN_ENDING = {
-  badge: 'Sagar Deep',
+  badge: 'The Last Lamplighter',
   title: 'Morning Returns',
   body: "Hari Dada's watch is over. His spirit is free, and daylight is back on the water.",
   epilogue: 'The harbour boat clears the headland and comes home.',

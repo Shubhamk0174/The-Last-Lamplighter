@@ -159,7 +159,11 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse at 50% 48%, rgba(8, 17, 25, 0.7) 0%, rgba(5, 11, 17, 0.88) 80%);
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    rgba(8, 17, 25, 0.7) 0%,
+    rgba(5, 11, 17, 0.88) 80%
+  );
   z-index: 38;
   cursor: pointer;
   user-select: none;
@@ -199,7 +203,9 @@ body,
   text-shadow: 0 3px 18px rgba(0, 0, 0, 0.6);
   opacity: 0;
   transform: translateY(6px);
-  transition: opacity 420ms ease, transform 420ms ease;
+  transition:
+    opacity 420ms ease,
+    transform 420ms ease;
 }
 
 .intro-line.visible {
@@ -218,7 +224,9 @@ body,
   height: 6px;
   border-radius: 50%;
   background: rgba(239, 228, 206, 0.24);
-  transition: background-color 280ms ease, transform 280ms ease;
+  transition:
+    background-color 280ms ease,
+    transform 280ms ease;
 }
 
 .intro-dot.active {
@@ -251,7 +259,9 @@ body,
   letter-spacing: 0.04em;
   color: rgba(239, 228, 206, 0.72);
   cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease;
 }
 
 .intro-skip:hover {
@@ -321,7 +331,10 @@ body,
   letter-spacing: 0.04em;
   cursor: pointer;
   border-radius: 3px;
-  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease;
 }
 
 .title-btn:focus-visible,
@@ -404,7 +417,9 @@ body,
   border-bottom: 1px solid rgba(228, 236, 236, 0.28);
   padding-bottom: 2px;
   pointer-events: auto;
-  transition: color 140ms ease, border-color 140ms ease;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease;
 }
 
 body.dev-mode .title-studio-link {
@@ -529,7 +544,9 @@ body.dev-mode .title-studio-link {
   max-width: 340px;
   pointer-events: none;
   z-index: 12;
-  text-shadow: 0 2px 12px rgba(4, 10, 16, 0.9), 0 1px 3px rgba(4, 10, 16, 0.85);
+  text-shadow:
+    0 2px 12px rgba(4, 10, 16, 0.9),
+    0 1px 3px rgba(4, 10, 16, 0.85);
 }
 
 .chapter-badge {
@@ -556,9 +573,13 @@ body.dev-mode .title-studio-link {
   pointer-events: none;
   opacity: 0;
   transform: translateY(-4px);
-  transition: opacity 420ms ease, transform 420ms ease;
+  transition:
+    opacity 420ms ease,
+    transform 420ms ease;
   z-index: 36;
-  text-shadow: 0 2px 16px rgba(4, 10, 16, 0.88), 0 1px 4px rgba(4, 10, 16, 0.8);
+  text-shadow:
+    0 2px 16px rgba(4, 10, 16, 0.88),
+    0 1px 4px rgba(4, 10, 16, 0.8);
 }
 
 .zone-banner.visible {
@@ -746,7 +767,10 @@ kbd {
   font-size: 0.92rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 120ms ease, transform 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    transform 120ms ease,
+    border-color 120ms ease;
 }
 
 .dlg-choice-btn:hover,
@@ -887,7 +911,9 @@ kbd {
   opacity: 0;
   transform: translateY(14px);
   pointer-events: none;
-  transition: opacity 600ms ease, transform 600ms ease;
+  transition:
+    opacity 600ms ease,
+    transform 600ms ease;
 }
 
 .ending-banner-overlay.visible {
@@ -1033,7 +1059,10 @@ kbd {
   font-family: var(--font-ui);
   font-size: 0.78rem;
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .map-close-btn:hover {
@@ -1373,7 +1402,11 @@ body.is-mobile .dlg-choice-btn {
     inset 0 0 0 11px rgba(239, 228, 206, 0.1);
   pointer-events: none;
   opacity: 0.62;
-  transition: opacity 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    opacity 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .touch-joy-base.active {
@@ -1408,7 +1441,11 @@ body.is-mobile .dlg-choice-btn {
   height: 48px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 32%, rgba(255, 248, 232, 0.85), rgba(226, 210, 180, 0.52));
+  background: radial-gradient(
+    circle at 38% 32%,
+    rgba(255, 248, 232, 0.85),
+    rgba(226, 210, 180, 0.52)
+  );
   border: 1.5px solid rgba(255, 246, 226, 0.86);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
   pointer-events: none;
@@ -1446,7 +1483,12 @@ body.is-mobile .dlg-choice-btn {
   background: rgba(14, 24, 34, 0.46);
   border: 1.5px solid rgba(239, 228, 206, 0.36);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
-  transition: transform 90ms ease, background-color 120ms ease, border-color 120ms ease, opacity 140ms ease, box-shadow 140ms ease;
+  transition:
+    transform 90ms ease,
+    background-color 120ms ease,
+    border-color 120ms ease,
+    opacity 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .touch-btn.pressed,
@@ -1527,8 +1569,8 @@ body.is-mobile .dlg-choice-btn {
   min-height: 38px;
   padding: 6px 12px;
   border-radius: 6px;
-  border: 1px solid rgba(239, 228, 206, 0.3);
-  background: rgba(14, 24, 34, 0.54);
+  border: 1px solid rgba(239, 228, 206, 0.32);
+  background: rgba(14, 24, 34, 0.74);
   color: var(--moon-paper);
   display: inline-flex;
   align-items: center;
@@ -1536,7 +1578,6 @@ body.is-mobile .dlg-choice-btn {
   font-family: var(--font-ui);
   font-size: 0.8rem;
   font-weight: 600;
-  backdrop-filter: blur(4px);
 }
 
 .touch-chip:active {
@@ -1577,7 +1618,11 @@ body.is-mobile .dlg-choice-btn {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: radial-gradient(circle at 50% 44%, rgba(20, 36, 50, 0.96) 0%, rgba(8, 16, 24, 0.98) 80%);
+  background: radial-gradient(
+    circle at 50% 44%,
+    rgba(20, 36, 50, 0.96) 0%,
+    rgba(8, 16, 24, 0.98) 80%
+  );
 }
 
 .mobile-gate-inner {

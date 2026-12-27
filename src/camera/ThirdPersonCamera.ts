@@ -39,7 +39,9 @@ export class ThirdPersonCamera {
   private readonly freePos = new THREE.Vector3();
   private readonly freeForward = new THREE.Vector3();
   private readonly freeRight = new THREE.Vector3();
+  private readonly freeLookTarget = new THREE.Vector3();
   private readonly worldUp = new THREE.Vector3(0, 1, 0);
+  private readonly boomDir = { x: 0, y: 0, z: 1 };
 
   constructor(
     config: GameConfig,
@@ -129,8 +131,8 @@ export class ThirdPersonCamera {
     this.freePos.y += input.moveUp * speed * frameDt;
 
     this.camera.position.copy(this.freePos);
-    const lookTarget = this.freeForward.clone().add(this.freePos);
-    this.camera.lookAt(lookTarget);
+    this.freeLookTarget.copy(this.freeForward).add(this.freePos);
+    this.camera.lookAt(this.freeLookTarget);
   }
 
   setAspect(aspect: number): void {
@@ -339,11 +341,10 @@ export class ThirdPersonCamera {
 
   private computeBoomDirection(): { x: number; y: number; z: number } {
     const cosPitch = Math.cos(this.pitchRad);
-    return {
-      x: Math.sin(this.yawRad) * cosPitch,
-      y: Math.sin(this.pitchRad),
-      z: Math.cos(this.yawRad) * cosPitch,
-    };
+    this.boomDir.x = Math.sin(this.yawRad) * cosPitch;
+    this.boomDir.y = Math.sin(this.pitchRad);
+    this.boomDir.z = Math.cos(this.yawRad) * cosPitch;
+    return this.boomDir;
   }
 
   private applyTransform(dir = this.computeBoomDirection()): void {
