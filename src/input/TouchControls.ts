@@ -378,6 +378,14 @@ export class TouchControls {
     };
     this.joyZone.addEventListener('pointerup', endJoy);
     this.joyZone.addEventListener('pointercancel', endJoy);
+    // Prevent iOS Safari / Android WebView elastic scrolling while dragging joystick.
+    this.joyZone.addEventListener(
+      'touchmove',
+      (event) => {
+        if (this.visible && !this.skipOnly) event.preventDefault();
+      },
+      { passive: false },
+    );
 
     // Right swipe-to-look + two-finger pinch-to-zoom.
     this.lookZone.addEventListener('pointerdown', (event) => {
@@ -450,6 +458,14 @@ export class TouchControls {
     };
     this.lookZone.addEventListener('pointerup', endLook);
     this.lookZone.addEventListener('pointercancel', endLook);
+    // Prevent iOS Safari / Android WebView pinch-zoom or bounce while looking around.
+    this.lookZone.addEventListener(
+      'touchmove',
+      (event) => {
+        if (this.visible && !this.skipOnly) event.preventDefault();
+      },
+      { passive: false },
+    );
 
     this.jumpBtn.addEventListener('pointerdown', (event) => {
       event.preventDefault();

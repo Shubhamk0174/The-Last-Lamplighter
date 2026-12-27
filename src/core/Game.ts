@@ -460,6 +460,14 @@ export class Game {
       this.shell.onEnvironmentChange(() => {
         this.handleEnvironmentChange();
       }),
+      this.shell.onTouchDetected(() => {
+        document.body.classList.add('is-mobile');
+        if (this.input.isPointerLocked) {
+          this.keepPlayingOnUnlock = true;
+          this.input.exitPointerLock();
+        }
+        this.handleEnvironmentChange();
+      }),
     );
 
     this.topDownMap = new TopDownMap(ui.mapOverlay, {
