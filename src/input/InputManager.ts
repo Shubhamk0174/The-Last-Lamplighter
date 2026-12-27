@@ -52,6 +52,7 @@ export class InputManager {
   private freeCamLookEnabled = false;
   private dialogueMode = false;
   private devMode = false;
+  private devTapTimes: number[] = [];
   private active = true;
   private touchMoveX = 0;
   private touchMoveY = 0;
@@ -143,6 +144,7 @@ export class InputManager {
 
   setDevMode(enabled: boolean): void {
     this.devMode = enabled;
+    this.devTapTimes = [];
   }
 
   setActive(active: boolean): void {
@@ -307,8 +309,16 @@ export class InputManager {
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
-    // Secret developer-mode chord: Ctrl + Shift + Alt + D (hidden from players).
-    if (event.ctrlKey && event.shiftKey && event.altKey && event.code === 'KeyD' && !event.repeat) {
+    // Secret developer-mode triggers (hidden from players):
+    // 1) Triple-press backquote (`) within 1.2 s (works on every keyboard with zero OS conflicts).
+    // 2) Secondary shortcut: Ctrl + Shift + Alt + D.
+    if (
+      event.ctrlKey &&
+      event.shiftKey &&
+      event.altKey &&
+      (event.code === 'KeyD' || event.key.toLowerCase() === 'd') &&
+      !event.repeat
+    ) {
       event.preventDefault();
       this.events.emit('toggleDevMode', undefined);
       return;
@@ -320,10 +330,20 @@ export class InputManager {
       return;
     }
 
-    if (this.devMode && DEBUG_TOGGLE_KEYS.has(event.code)) {
+    if (DEBUG_TOGGLE_KEYS.has(event.code) && !this.isTypingInFormField(event.target)) {
       if (!event.repeat) {
         event.preventDefault();
-        this.events.emit('toggleDebug', undefined);
+        if (this.devMode) {
+          this.events.emit('toggleDebug', undefined);
+        } else {
+          const now = performance.now();
+          this.devTapTimes = this.devTapTimes.filter((t) => now - t < 1200);
+          this.devTapTimes.push(now);
+          if (this.devTapTimes.length >= 3) {
+            this.devTapTimes = [];
+            this.events.emit('toggleDevMode', undefined);
+          }
+        }
       }
       return;
     }

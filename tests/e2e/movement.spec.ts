@@ -47,11 +47,12 @@ test('loads the test course, enters play, moves the character, jumps, and toggle
   await playButton.click();
   await expect(page.locator('#play-overlay')).toBeHidden();
 
-  // Debug panel must stay locked until the secret key chord is pressed.
+  // Debug panel must stay locked on a single backquote press.
   await page.keyboard.press('Backquote');
   await expect(page.locator('#debug-panel')).toBeHidden();
 
-  await page.keyboard.press('Control+Shift+Alt+d');
+  // Triple-press backquote (`) unlocks hidden dev mode and opens Debug Panel.
+  await page.keyboard.press('Backquote');
   await page.keyboard.press('Backquote');
   await expect(page.locator('#debug-panel')).toBeVisible();
   await page.getByRole('button', { name: 'Switch to Test Course' }).click();

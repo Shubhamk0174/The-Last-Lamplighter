@@ -40,6 +40,7 @@ export interface DebugPanelCallbacks {
   onSolveCurrentPuzzle: () => void;
   onResetSave: () => void;
   onSetAtmosphere: (progress: number | null) => void;
+  onLockDevMode: () => void;
 }
 
 interface SliderSpec {
@@ -171,7 +172,13 @@ export class DebugPanel {
     header.className = 'debug-header';
     const title = document.createElement('span');
     title.textContent = 'DEBUG PANEL (`)';
-    header.appendChild(title);
+    const lockBtn = this.createActionButton('Hide Dev', () => {
+      this.callbacks.onLockDevMode();
+    });
+    lockBtn.style.width = 'auto';
+    lockBtn.style.marginTop = '0';
+    lockBtn.style.padding = '2px 8px';
+    header.append(title, lockBtn);
     this.container.appendChild(header);
 
     const grid = document.createElement('div');

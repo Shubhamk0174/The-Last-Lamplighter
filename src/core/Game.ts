@@ -534,6 +534,9 @@ export class Game {
           this.islandWorld?.setShipSunriseProgress(0);
         }
       },
+      onLockDevMode: () => {
+        this.setDevMode(false);
+      },
     });
 
     this.unsubscribeEvents.push(
@@ -1152,7 +1155,13 @@ export class Game {
     this.devMode = enabled;
     this.input.setDevMode(enabled);
     document.body.classList.toggle('dev-mode', enabled);
-    if (!enabled) {
+    if (enabled) {
+      this.debugPanel.setVisible(true);
+      if (this.input.isPointerLocked) {
+        this.keepPlayingOnUnlock = true;
+        this.input.exitPointerLock();
+      }
+    } else {
       if (this.debugPanel.isVisible) {
         this.debugPanel.setVisible(false);
       }

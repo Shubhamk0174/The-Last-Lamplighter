@@ -37,8 +37,9 @@ test('completes Chapter 5 Lighthouse farewell flow to unified Dawn sunrise and p
   await page.click('#play-button');
   await expect(page.locator('#play-overlay')).toBeHidden();
 
-  // Unlock hidden dev mode, open Debug Panel, jump to Chapter 5, and toggle lit_L5 so Hari Dada appears.
-  await page.keyboard.press('Control+Shift+Alt+d');
+  // Unlock hidden dev mode (triple-press backquote), jump to Chapter 5, and toggle lit_L5 so Hari Dada appears.
+  await page.keyboard.press('Backquote');
+  await page.keyboard.press('Backquote');
   await page.keyboard.press('Backquote');
   await expect(page.locator('#debug-panel')).toBeVisible();
   await page.getByRole('button', { name: 'C5' }).click();

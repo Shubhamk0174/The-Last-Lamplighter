@@ -556,7 +556,7 @@ body.dev-mode .title-studio-link {
   opacity: 0;
   transform: translateY(-4px);
   transition: opacity 420ms ease, transform 420ms ease;
-  z-index: 15;
+  z-index: 36;
   text-shadow: 0 2px 16px rgba(4, 10, 16, 0.88), 0 1px 4px rgba(4, 10, 16, 0.8);
 }
 
