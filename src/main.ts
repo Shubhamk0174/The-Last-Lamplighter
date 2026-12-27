@@ -74,6 +74,11 @@ async function bootstrap(): Promise<void> {
   const pauseTextSpeed = getRequiredElement('pause-text-speed') as HTMLInputElement;
   const pauseResume = getRequiredElement('pause-resume') as HTMLButtonElement;
   const pauseCheckpoint = getRequiredElement('pause-checkpoint') as HTMLButtonElement;
+  const touchControls = getRequiredElement('touch-controls');
+  const mobileGateRoot = getRequiredElement('mobile-gate-overlay');
+  const mobileGateTitle = getRequiredElement('mobile-gate-title');
+  const mobileGateText = getRequiredElement('mobile-gate-text');
+  const mobileGateResume = getRequiredElement('mobile-gate-resume') as HTMLButtonElement;
 
   const showError = (message: string): void => {
     loadingOverlay.classList.add('hidden');
@@ -138,6 +143,13 @@ async function bootstrap(): Promise<void> {
           textSpeedInput: pauseTextSpeed,
           resumeBtn: pauseResume,
           checkpointBtn: pauseCheckpoint,
+        },
+        touchControls,
+        mobileGate: {
+          root: mobileGateRoot,
+          title: mobileGateTitle,
+          text: mobileGateText,
+          resumeBtn: mobileGateResume,
         },
       },
       'island',

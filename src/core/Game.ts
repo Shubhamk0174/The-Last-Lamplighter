@@ -6,7 +6,9 @@ import { DebugPanel, type WorldMode } from '../debug/DebugPanel';
 import { TopDownMap } from '../debug/TopDownMap';
 import type { InputEventMap } from '../input/actions';
 import { InputManager } from '../input/InputManager';
+import { TouchControls } from '../input/TouchControls';
 import { InteractionSystem } from '../interaction/InteractionSystem';
+import { DeviceShell } from '../platform/DeviceShell';
 import { PhysicsDebugRenderer } from '../physics/PhysicsDebugRenderer';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { PlayerController, type PlayerTelemetry } from '../player/PlayerController';
@@ -92,6 +94,13 @@ export interface GameUiElements {
     resumeBtn: HTMLButtonElement;
     checkpointBtn: HTMLButtonElement;
   };
+  touchControls: HTMLElement;
+  mobileGate: {
+    root: HTMLElement;
+    title: HTMLElement;
+    text: HTMLElement;
+    resumeBtn: HTMLButtonElement;
+  };
 }
 
 export interface GameDebugSnapshot {
@@ -146,6 +155,8 @@ export class Game {
   private readonly physicsDebug: PhysicsDebugRenderer;
   private readonly playerVisual: PlayerVisual;
   private readonly input: InputManager;
+  private readonly shell: DeviceShell;
+  private readonly touchControls: TouchControls;
   private readonly debugPanel: DebugPanel;
   private readonly topDownMap: TopDownMap;
   private readonly islandState = new IslandState();
@@ -201,7 +212,9 @@ export class Game {
   private readonly onConfirmNewNoBound: () => void;
   private readonly onCanvasClickBound: () => void;
   private readonly onContextLostBound: (event: Event) => void;
+  private readonly onMobileGateResumeBound: () => void;
   private readonly unsubscribeEvents: (() => void)[] = [];
+  private mobileGateActive = false;
 
   private playing = false;
   private keepPlayingOnUnlock = false;
@@ -401,6 +414,44 @@ export class Game {
     this.input = new InputManager(ui.canvas, this.events);
     this.input.setActive(false);
 
+    this.shell = new DeviceShell();
+    if (this.shell.isMobile) {
+      document.body.classList.add('is-mobile');
+    }
+    this.touchControls = new TouchControls(ui.touchControls, {
+      onJump: () => {
+        this.input.queueJump();
+      },
+      onInteract: () => {
+        if (this.activeEventCam) {
+          this.endEventCamera();
+          return;
+        }
+        if (!this.dialogue.isOpen) {
+          this.interaction.triggerActive();
+        }
+      },
+      onToggleMap: () => {
+        this.toggleMap();
+      },
+      onTogglePause: () => {
+        if (this.topDownMap.isVisible) {
+          this.setMapVisible(false);
+          return;
+        }
+        if (!this.hasStartedOnce || this.finalePhase !== 'idle') return;
+        this.setPlaying(!this.playing);
+      },
+      onLookDelta: (dx, dy) => {
+        this.input.addLookDelta(dx, dy);
+      },
+    });
+    this.unsubscribeEvents.push(
+      this.shell.onEnvironmentChange(() => {
+        this.handleEnvironmentChange();
+      }),
+    );
+
     this.topDownMap = new TopDownMap(ui.mapOverlay, {
       onCloseRequested: () => {
         this.setMapVisible(false);
@@ -548,7 +599,7 @@ export class Game {
           this.keepPlayingOnUnlock = false;
           return;
         }
-        if (this.playing && !this.camera.isFreeCam) {
+        if (this.playing && !this.camera.isFreeCam && !this.shell.isMobile) {
           this.setPlaying(false);
         }
       }),
@@ -565,9 +616,10 @@ export class Game {
         this.hasStartedOnce = true;
       }
       this.ui.newGameConfirm.classList.add('hidden');
+      this.enterFullscreenForPlatform();
       if (this.finalePhase === 'idle') {
         this.setPlaying(true);
-        if (!this.debugPanel.isVisible && !this.topDownMap.isVisible) {
+        if (!this.shell.isMobile && !this.debugPanel.isVisible && !this.topDownMap.isVisible) {
           this.input.requestPointerLock();
         }
         this.ui.canvas.focus();
@@ -588,8 +640,9 @@ export class Game {
         this.autosave();
       }
       this.ui.newGameConfirm.classList.add('hidden');
+      this.enterFullscreenForPlatform();
       this.setPlaying(true);
-      if (!this.debugPanel.isVisible && !this.topDownMap.isVisible) {
+      if (!this.shell.isMobile && !this.debugPanel.isVisible && !this.topDownMap.isVisible) {
         this.input.requestPointerLock();
       }
       this.ui.canvas.focus();
@@ -600,8 +653,9 @@ export class Game {
       this.startNewGame();
       this.hasStartedOnce = true;
       this.ui.newGameConfirm.classList.add('hidden');
+      this.enterFullscreenForPlatform();
       this.setPlaying(true);
-      if (!this.debugPanel.isVisible && !this.topDownMap.isVisible) {
+      if (!this.shell.isMobile && !this.debugPanel.isVisible && !this.topDownMap.isVisible) {
         this.input.requestPointerLock();
       }
       this.ui.canvas.focus();
@@ -613,6 +667,7 @@ export class Game {
     this.onCanvasClickBound = () => {
       this.audio.unlock();
       if (
+        !this.shell.isMobile &&
         this.playing &&
         !this.input.isPointerLocked &&
         !this.debugPanel.isVisible &&
@@ -623,6 +678,22 @@ export class Game {
       ) {
         this.input.requestPointerLock();
       }
+    };
+    this.onMobileGateResumeBound = () => {
+      this.audio.unlock();
+      this.audio.play('uiClick');
+      void this.shell.enterMobilePlayMode().finally(() => {
+        window.setTimeout(() => {
+          this.handleEnvironmentChange();
+          if (!this.shell.isPortrait()) {
+            this.mobileGateActive = false;
+            this.ui.mobileGate.root.classList.add('hidden');
+            if (this.hasStartedOnce && this.finalePhase === 'idle') {
+              this.setPlaying(true);
+            }
+          }
+        }, 120);
+      });
     };
     this.onContextLostBound = (event) => {
       event.preventDefault();
@@ -636,6 +707,7 @@ export class Game {
     this.ui.confirmNewNo.addEventListener('click', this.onConfirmNewNoBound);
     this.ui.canvas.addEventListener('click', this.onCanvasClickBound);
     this.ui.canvas.addEventListener('webglcontextlost', this.onContextLostBound);
+    this.ui.mobileGate.resumeBtn.addEventListener('click', this.onMobileGateResumeBound);
 
     // Pause menu controls wiring
     this.ui.pause.sensitivityInput.value = String(this.config.camera.mouseSensitivity);
@@ -656,8 +728,13 @@ export class Game {
     });
     this.ui.pause.resumeBtn.addEventListener('click', () => {
       this.audio.play('uiClick');
+      if (this.shell.isMobile) {
+        this.enterFullscreenForPlatform();
+      }
       this.setPlaying(true);
-      this.input.requestPointerLock();
+      if (!this.shell.isMobile) {
+        this.input.requestPointerLock();
+      }
       this.ui.canvas.focus();
     });
     this.ui.pause.checkpointBtn.addEventListener('click', () => {
@@ -807,6 +884,7 @@ export class Game {
     this.ui.confirmNewNo.removeEventListener('click', this.onConfirmNewNoBound);
     this.ui.canvas.removeEventListener('click', this.onCanvasClickBound);
     this.ui.canvas.removeEventListener('webglcontextlost', this.onContextLostBound);
+    this.ui.mobileGate.resumeBtn.removeEventListener('click', this.onMobileGateResumeBound);
 
     for (const unsubscribe of this.unsubscribeEvents) {
       unsubscribe();
@@ -815,6 +893,7 @@ export class Game {
     this.events.clear();
 
     this.topDownMap.dispose();
+    this.touchControls.dispose();
     this.debugPanel.dispose();
     this.input.dispose();
     this.audio.dispose();
@@ -982,8 +1061,45 @@ export class Game {
     return { player, camera };
   }
 
+  private enterFullscreenForPlatform(): void {
+    if (this.shell.isMobile) {
+      void this.shell.enterMobilePlayMode();
+    } else {
+      // Laptop / desktop: enter fullscreen nicely on Play/Continue without forcing it back if exited.
+      void this.shell.requestFullscreen();
+    }
+  }
+
+  private handleEnvironmentChange(): void {
+    if (!this.shell.isMobile || !this.hasStartedOnce) {
+      this.mobileGateActive = false;
+      this.ui.mobileGate.root.classList.add('hidden');
+      return;
+    }
+    if (this.shell.needsMobileGate()) {
+      const portrait = this.shell.isPortrait();
+      this.ui.mobileGate.title.textContent = portrait ? 'Turn phone sideways' : 'Resume full screen';
+      this.ui.mobileGate.text.textContent = portrait
+        ? 'Sagar Deep is played in landscape. Rotate your phone and tap Resume.'
+        : 'Tap Resume to return to landscape full screen and continue playing.';
+      this.mobileGateActive = true;
+      this.ui.mobileGate.root.classList.remove('hidden');
+      if (this.playing) {
+        this.playing = false;
+        this.input.setActive(false);
+        this.touchControls.setVisible(false);
+        this.interaction.setSuppressed(true);
+      }
+      this.ui.pause.root.classList.add('hidden');
+    } else if (this.mobileGateActive) {
+      this.mobileGateActive = false;
+      this.ui.mobileGate.root.classList.add('hidden');
+    }
+  }
+
   private restoreGameplayPointerLock(): void {
     if (
+      !this.shell.isMobile &&
       this.playing &&
       !this.debugPanel.isVisible &&
       !this.topDownMap.isVisible &&
@@ -1853,6 +1969,10 @@ export class Game {
   }
 
   private fixedUpdate(fixedDt: number): void {
+    if (this.shell.isMobile) {
+      const move = this.touchControls.moveState;
+      this.input.setTouchMovement(move.moveX, move.moveY, move.run);
+    }
     const tickInput =
       this.camera.isFreeCam || this.dialogue.isOpen || this.activeEventCam !== null
         ? { moveX: 0, moveY: 0, run: false, jumpHeld: false, jumpPressed: false }
@@ -2094,6 +2214,17 @@ export class Game {
       );
     } else {
       this.interaction.setSuppressed(true);
+    }
+    if (this.shell.isMobile) {
+      const showTouch =
+        this.playing &&
+        !this.mobileGateActive &&
+        !this.dialogue.isOpen &&
+        !this.topDownMap.isVisible &&
+        !this.activeEventCam &&
+        this.finalePhase === 'idle';
+      this.touchControls.setVisible(showTouch);
+      this.touchControls.setInteractAvailable(Boolean(this.interaction.currentTarget));
     }
 
     this.physicsDebug.update(this.physics);

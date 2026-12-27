@@ -52,6 +52,9 @@ export class InputManager {
   private freeCamLookEnabled = false;
   private dialogueMode = false;
   private active = true;
+  private touchMoveX = 0;
+  private touchMoveY = 0;
+  private touchRun = false;
 
   /** Tracks mouse drag fallback if pointer lock is blocked in a test environment. */
   private readonly onKeyDownBound: (event: KeyboardEvent) => void;
@@ -168,6 +171,24 @@ export class InputManager {
     }
   }
 
+  setTouchMovement(moveX: number, moveY: number, run: boolean): void {
+    this.touchMoveX = moveX;
+    this.touchMoveY = moveY;
+    this.touchRun = run;
+  }
+
+  queueJump(): void {
+    if (!this.active || this.dialogueMode) return;
+    this.jumpQueued = true;
+  }
+
+  addLookDelta(dx: number, dy: number): void {
+    if (!this.active || this.dialogueMode) return;
+    const maxDelta = 250;
+    this.lookDeltaX += Math.max(-maxDelta, Math.min(maxDelta, dx));
+    this.lookDeltaY += Math.max(-maxDelta, Math.min(maxDelta, dy));
+  }
+
   /** Reads continuous movement/action state and consumes edge-triggered jump press. */
   consumeFixedTickInput(): Pick<
     InputSnapshot,
@@ -185,10 +206,14 @@ export class InputManager {
     const jumpPressed = this.jumpQueued;
     this.jumpQueued = false;
 
+    const keyX = right - left;
+    const keyY = forward - backward;
+    const useTouch = keyX === 0 && keyY === 0 && (Math.abs(this.touchMoveX) > 0.01 || Math.abs(this.touchMoveY) > 0.01);
+
     return {
-      moveX: right - left,
-      moveY: forward - backward,
-      run: this.isAnyHeld(RUN_KEYS),
+      moveX: useTouch ? this.touchMoveX : keyX,
+      moveY: useTouch ? this.touchMoveY : keyY,
+      run: useTouch ? this.touchRun : this.isAnyHeld(RUN_KEYS),
       jumpHeld: this.isAnyHeld(JUMP_KEYS),
       jumpPressed,
     };
