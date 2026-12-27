@@ -57,13 +57,11 @@
           </svg>
           <div class="loading-title">The Last Lamplighter</div>
           <div class="loading-bar" aria-hidden="true"><span></span></div>
-          <p id="loading-status" class="loading-sub">Sagar Deep</p>
         </div>
       </div>
 
       <div id="intro-overlay" class="intro-screen hidden" role="dialog" aria-modal="true" aria-label="Opening story">
         <div class="intro-center">
-          <p class="intro-place">Sagar Deep</p>
           <p id="intro-line" class="intro-line"></p>
           <div id="intro-dots" class="intro-dots" aria-hidden="true"></div>
         </div>
@@ -74,7 +72,6 @@
       <div id="play-overlay" class="title-screen hidden" role="dialog" aria-modal="true">
         <div class="title-scrim" aria-hidden="true"></div>
         <div class="title-block">
-          <p class="title-place">Sagar Deep</p>
           <h1 class="title-name">The Last Lamplighter</h1>
           <div class="title-actions">
             <button id="continue-button" class="title-btn title-btn-primary hidden" type="button">
@@ -154,7 +151,8 @@
             <p id="dlg-text" class="dlg-text"></p>
             <div id="dlg-choices" class="dlg-choices hidden"></div>
             <div id="dlg-continue" class="dlg-continue hidden">
-              <span>Press <kbd>E</kbd> or Click</span>
+              <span class="desktop-only">Press <kbd>E</kbd> or Click</span>
+              <span class="mobile-only">Tap to continue</span>
               <span class="dlg-arrow" aria-hidden="true">&#9656;</span>
             </div>
           </div>
@@ -188,7 +186,8 @@
           <h1 class="menu-title">Paused</h1>
           <div class="pause-settings">
             <label class="pause-row">
-              <span>Mouse sensitivity</span>
+              <span class="desktop-only">Mouse sensitivity</span>
+              <span class="mobile-only">Look sensitivity</span>
               <input id="pause-sensitivity" type="range" min="0.0008" max="0.006" step="0.0002" value="0.0024" />
             </label>
             <label class="pause-row pause-check">
@@ -210,10 +209,15 @@
               Return to checkpoint
             </button>
           </div>
-          <dl class="pause-controls">
+          <dl class="pause-controls desktop-only">
             <div><dt>Move</dt><dd>WASD or Arrows, Shift to run, Space to jump</dd></div>
             <div><dt>Camera</dt><dd>Mouse to look, Scroll to zoom</dd></div>
             <div><dt>Explore</dt><dd>E to interact, M for map</dd></div>
+          </dl>
+          <dl class="pause-controls mobile-only">
+            <div><dt>Move</dt><dd>Drag left side · tap Run to sprint</dd></div>
+            <div><dt>Camera</dt><dd>Drag right side to look · pinch to zoom</dd></div>
+            <div><dt>Actions</dt><dd>Tap Jump, context icon, Map or Recenter</dd></div>
           </dl>
         </div>
       </div>

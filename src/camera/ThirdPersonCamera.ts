@@ -152,6 +152,12 @@ export class ThirdPersonCamera {
     this.applyTransform();
   }
 
+  /** Aligns camera yaw behind the character facing angle with a comfortable pitch. */
+  recenterBehindYaw(yawRad: number): void {
+    this.yawRad = yawRad;
+    this.pitchRad = this.config.camera.initialPitchRad;
+  }
+
   setCinematicPose(
     pos: { x: number; y: number; z: number } | null,
     lookAt?: { x: number; y: number; z: number },

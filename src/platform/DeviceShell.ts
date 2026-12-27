@@ -25,7 +25,9 @@ export class DeviceShell {
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(pointer: coarse)').matches &&
       !window.matchMedia('(hover: hover)').matches;
-    this.isMobile = uaMobile || coarseOnly;
+    const smallTouch =
+      navigator.maxTouchPoints > 0 && Math.min(window.screen.width, window.screen.height) <= 950;
+    this.isMobile = uaMobile || coarseOnly || smallTouch;
 
     const doc = document as FullscreenDoc;
     const el = document.documentElement as FullscreenEl;

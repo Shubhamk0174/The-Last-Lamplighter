@@ -162,7 +162,10 @@ export class PlayerController {
 
     const desiredDir = computeCameraRelativeDirection(input.moveX, input.moveY, cameraYawRad);
     const hasMoveInput = desiredDir.x * desiredDir.x + desiredDir.z * desiredDir.z > 1e-6;
-    const targetSpeed = hasMoveInput ? (input.run ? p.runSpeed : p.walkSpeed) : 0;
+    const inputMag = Math.min(1, Math.hypot(input.moveX, input.moveY));
+    const targetSpeed = hasMoveInput
+      ? (input.run ? p.runSpeed : p.walkSpeed) * (inputMag > 0 ? inputMag : 1)
+      : 0;
 
     const canControlGround = this.grounded && !this.sliding;
     this.horizontalVelocity = stepHorizontalVelocity(
@@ -198,7 +201,11 @@ export class PlayerController {
       this.slideVelocity = { x: 0, y: 0, z: 0 };
       this.groundedSafeTicks = 0;
       jumpedThisTick = true;
-      // Disable ground snapping on takeoff tick so upward impulse isn't eaten.
+    }
+
+    // Only snap downward while grounded or descending — keeping snapToGround active during the
+    // upward arc of a jump pulls the capsule back down onto the floor when pressed against a ledge.
+    if (jumpedThisTick || this.verticalVelocity > 0) {
       this.controller.disableSnapToGround();
     } else {
       this.controller.enableSnapToGround(p.snapToGroundDistance);
@@ -254,8 +261,11 @@ export class PlayerController {
     // Analyze floor/slope contacts from the controller's collision list.
     const contactAnalysis = this.inspectContacts();
     const controllerGrounded = !jumpedThisTick && this.controller.computedGrounded();
+    const isSteppingUp =
+      contactAnalysis.hitSteepSlope &&
+      this.isWalkableStepEdge(contactAnalysis.steepSlopeNormal, this.prevFeetPos.y);
 
-    if (contactAnalysis.hitSteepSlope && !jumpedThisTick) {
+    if (contactAnalysis.hitSteepSlope && !jumpedThisTick && !isSteppingUp) {
       this.sliding = true;
       this.grounded = false;
       this.slopeAngleDeg = contactAnalysis.steepSlopeAngleDeg;
@@ -356,6 +366,34 @@ export class PlayerController {
 
   dispose(): void {
     this.physics.removeCharacterController(this.controller);
+  }
+
+  /**
+   * Rounded capsule bottoms grazing a sharp stair/curb corner report tilted normals (45–80°).
+   * Probe downward just past the contact rim: if there is a flat walkable top within
+   * `autostepMaxHeight`, treat it as a step riser rather than a steep cliff slope.
+   */
+  private isWalkableStepEdge(steepNormal: Vec3, baseFeetY: number): boolean {
+    const hLen = Math.hypot(steepNormal.x, steepNormal.z);
+    if (hLen < 0.05) return false;
+    const p = this.config.player;
+    const probeAhead = p.radius + 0.06;
+    const originY = baseFeetY + p.autostepMaxHeight + 0.08;
+    const maxDist = p.autostepMaxHeight + 0.1;
+    const hit = this.physics.castRayWithNormal(
+      {
+        x: this.prevFeetPos.x - (steepNormal.x / hLen) * probeAhead,
+        y: originY,
+        z: this.prevFeetPos.z - (steepNormal.z / hLen) * probeAhead,
+      },
+      { x: 0, y: -1, z: 0 },
+      maxDist,
+      this.collider,
+    );
+    if (!hit || hit.distance <= 0.01) return false;
+    if (hit.normal.y < p.minGroundedNormalY) return false;
+    const stepTopY = originY - hit.distance;
+    return stepTopY > baseFeetY + 0.01 && stepTopY - baseFeetY <= p.autostepMaxHeight + 0.03;
   }
 
   private inspectContacts(): {

@@ -423,12 +423,13 @@ export class Game {
         this.input.queueJump();
       },
       onInteract: () => {
+        if (!this.dialogue.isOpen && !this.activeEventCam) {
+          this.interaction.triggerActive();
+        }
+      },
+      onSkipEvent: () => {
         if (this.activeEventCam) {
           this.endEventCamera();
-          return;
-        }
-        if (!this.dialogue.isOpen) {
-          this.interaction.triggerActive();
         }
       },
       onToggleMap: () => {
@@ -442,8 +443,16 @@ export class Game {
         if (!this.hasStartedOnce || this.finalePhase !== 'idle') return;
         this.setPlaying(!this.playing);
       },
+      onRecenterCamera: () => {
+        if (!this.dialogue.isOpen && !this.activeEventCam && !this.camera.isFreeCam) {
+          this.camera.recenterBehindYaw(this.player.getTelemetry().yawRad);
+        }
+      },
       onLookDelta: (dx, dy) => {
         this.input.addLookDelta(dx, dy);
+      },
+      onZoomDelta: (delta) => {
+        this.input.addZoomDelta(delta);
       },
     });
     this.unsubscribeEvents.push(
@@ -2004,6 +2013,9 @@ export class Game {
       dt: clampedDt,
     });
 
+    if (this.shell.isMobile) {
+      this.touchControls.update(clampedDt);
+    }
     if (this.camera.isFreeCam) {
       const freeInput = this.input.consumeFreeCamInput();
       this.camera.updateFreeCam(clampedDt, freeInput);
@@ -2216,15 +2228,17 @@ export class Game {
       this.interaction.setSuppressed(true);
     }
     if (this.shell.isMobile) {
-      const showTouch =
+      const baseVisible =
         this.playing &&
         !this.mobileGateActive &&
         !this.dialogue.isOpen &&
         !this.topDownMap.isVisible &&
-        !this.activeEventCam &&
         this.finalePhase === 'idle';
-      this.touchControls.setVisible(showTouch);
-      this.touchControls.setInteractAvailable(Boolean(this.interaction.currentTarget));
+      const skipOnly = Boolean(this.activeEventCam);
+      this.touchControls.setVisible(baseVisible, skipOnly);
+      this.touchControls.setInteractTarget(
+        skipOnly ? null : (this.interaction.currentTarget?.label ?? null),
+      );
     }
 
     this.physicsDebug.update(this.physics);

@@ -30,6 +30,7 @@ body,
   margin: 0;
   padding: 0;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--sea-deep);
   color: var(--sea-chalk);
 }
@@ -1290,16 +1291,41 @@ kbd {
 }
 
 /* ── Mobile Touch Controls & Landscape Fullscreen Resume Gate ── */
+.mobile-only {
+  display: none;
+}
+
+body.is-mobile .mobile-only {
+  display: revert;
+}
+
+body.is-mobile .pause-controls.mobile-only {
+  display: flex;
+}
+
+body.is-mobile .desktop-only {
+  display: none !important;
+}
+
 #game-canvas,
-.touch-controls {
+.touch-controls,
+.touch-controls * {
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-body.is-mobile #hud-hint {
+body.is-mobile #hud-hint,
+body.is-mobile #interact-prompt {
   display: none !important;
+}
+
+body.is-mobile .dlg-choice-btn {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
 }
 
 .touch-controls {
@@ -1309,117 +1335,231 @@ body.is-mobile #hud-hint {
   z-index: 14;
 }
 
+.touch-joy-zone {
+  position: absolute;
+  top: 66px;
+  left: 0;
+  bottom: 0;
+  width: 46%;
+  pointer-events: auto;
+}
+
 .touch-look-zone {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  left: 42%;
+  left: 46%;
   pointer-events: auto;
 }
 
 .touch-joy-base {
   position: absolute;
-  left: max(22px, env(safe-area-inset-left));
-  bottom: max(20px, env(safe-area-inset-bottom));
-  width: 108px;
-  height: 108px;
+  left: max(28px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 116px;
+  height: 116px;
   border-radius: 50%;
-  background: rgba(14, 24, 34, 0.34);
-  border: 1.5px solid rgba(239, 228, 206, 0.32);
-  pointer-events: auto;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  background: radial-gradient(circle, rgba(14, 24, 34, 0.24) 48%, rgba(239, 228, 206, 0.08) 100%);
+  border: 1.5px solid rgba(239, 228, 206, 0.28);
+  box-shadow:
+    inset 0 0 0 10px rgba(14, 24, 34, 0.16),
+    inset 0 0 0 11px rgba(239, 228, 206, 0.1);
+  pointer-events: none;
+  opacity: 0.62;
+  transition: opacity 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .touch-joy-base.active {
-  background: rgba(14, 24, 34, 0.48);
-  border-color: rgba(232, 176, 75, 0.65);
+  opacity: 1;
+  background: radial-gradient(circle, rgba(14, 24, 34, 0.36) 44%, rgba(239, 228, 206, 0.12) 100%);
+  border-color: rgba(239, 228, 206, 0.56);
+}
+
+.touch-joy-base.sprinting {
+  border-color: rgba(232, 176, 75, 0.92);
+  box-shadow:
+    0 0 22px rgba(232, 176, 75, 0.42),
+    inset 0 0 0 9px rgba(232, 176, 75, 0.14);
+}
+
+.touch-joy-arc {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  border-top-color: var(--lamp-ochre);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms ease;
 }
 
 .touch-joy-knob {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: rgba(239, 228, 206, 0.52);
-  border: 1.5px solid rgba(239, 228, 206, 0.78);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  background: radial-gradient(circle at 38% 32%, rgba(255, 248, 232, 0.85), rgba(226, 210, 180, 0.52));
+  border: 1.5px solid rgba(255, 246, 226, 0.86);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
   pointer-events: none;
 }
 
+.touch-joy-base.sprinting .touch-joy-knob {
+  background: radial-gradient(circle at 38% 32%, #fff6da, rgba(232, 176, 75, 0.86));
+  border-color: #fff4d2;
+}
+
+/* Ergonomic thumb arc: Jump anchor bottom-right, Sprint left of it, Interact perched cleanly above */
 .touch-actions {
   position: absolute;
   right: max(22px, env(safe-area-inset-right));
-  bottom: max(22px, env(safe-area-inset-bottom));
-  display: flex;
-  align-items: flex-end;
-  gap: 14px;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  width: 158px;
+  height: 146px;
   pointer-events: none;
 }
 
 .touch-btn {
   appearance: none;
+  position: absolute;
   pointer-events: auto;
   border-radius: 50%;
   font-family: var(--font-ui);
   font-weight: 700;
   letter-spacing: 0.02em;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 1px;
   color: var(--moon-paper);
-  background: rgba(14, 24, 34, 0.48);
-  border: 1.5px solid rgba(239, 228, 206, 0.38);
-  transition: transform 100ms ease, background-color 120ms ease, border-color 120ms ease;
+  background: rgba(14, 24, 34, 0.46);
+  border: 1.5px solid rgba(239, 228, 206, 0.36);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
+  transition: transform 90ms ease, background-color 120ms ease, border-color 120ms ease, opacity 140ms ease, box-shadow 140ms ease;
 }
 
+.touch-btn.pressed,
 .touch-btn:active {
-  transform: scale(0.94);
+  transform: scale(0.92);
+}
+
+.touch-sub-label {
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  opacity: 0.86;
 }
 
 .touch-jump {
-  width: 66px;
-  height: 66px;
-  font-size: 0.84rem;
+  right: 0;
+  bottom: 0;
+  width: 72px;
+  height: 72px;
+}
+
+.touch-sprint {
+  right: 88px;
+  bottom: 8px;
+  width: 54px;
+  height: 54px;
+  opacity: 0.82;
+}
+
+.touch-sprint.active {
+  opacity: 1;
+  background: rgba(232, 176, 75, 0.28);
+  border-color: var(--lamp-ochre);
+  color: #ffe8ad;
+  box-shadow: 0 0 16px rgba(232, 176, 75, 0.42);
 }
 
 .touch-interact {
-  width: 58px;
-  height: 58px;
-  font-size: 1.05rem;
-  opacity: 0.34;
+  right: 10px;
+  bottom: 88px;
+  min-width: 68px;
+  height: 52px;
+  padding: 0 18px;
+  border-radius: 26px;
+  flex-direction: row;
+  opacity: 0.26;
+}
+
+.touch-interact-label {
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
 }
 
 .touch-interact.active {
   opacity: 1;
-  background: rgba(232, 176, 75, 0.88);
-  border-color: #fff2cc;
+  background: rgba(232, 176, 75, 0.92);
+  border-color: #fff3ce;
   color: var(--ink-brown);
-  box-shadow: 0 0 18px rgba(232, 176, 75, 0.55);
+  box-shadow: 0 0 22px rgba(232, 176, 75, 0.62);
 }
 
 .touch-top-right {
   position: absolute;
-  top: max(14px, env(safe-area-inset-top));
-  right: max(16px, env(safe-area-inset-right));
+  top: max(12px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
   display: flex;
+  align-items: center;
   gap: 8px;
   pointer-events: auto;
 }
 
 .touch-chip {
   appearance: none;
+  min-height: 38px;
   padding: 6px 12px;
-  border-radius: 4px;
-  border: 1px solid rgba(239, 228, 206, 0.32);
-  background: rgba(14, 24, 34, 0.56);
+  border-radius: 6px;
+  border: 1px solid rgba(239, 228, 206, 0.3);
+  background: rgba(14, 24, 34, 0.54);
   color: var(--moon-paper);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--font-ui);
   font-size: 0.8rem;
   font-weight: 600;
+  backdrop-filter: blur(4px);
+}
+
+.touch-chip:active {
+  transform: scale(0.95);
+  border-color: var(--lamp-ochre);
+}
+
+.touch-chip-icon {
+  width: 38px;
+  padding: 0;
+  justify-content: center;
+}
+
+.touch-skip-btn {
+  appearance: none;
+  position: absolute;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  pointer-events: auto;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  border: 1px solid rgba(239, 228, 206, 0.42);
+  background: rgba(14, 24, 34, 0.62);
+  color: var(--moon-paper);
+  font-family: var(--font-ui);
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
 }
 
 /* Mobile landscape & fullscreen resume gate */
@@ -1503,13 +1643,36 @@ body.is-mobile #hud-hint {
     font-size: 1.35rem;
   }
   .menu-sheet {
-    padding: 18px 22px;
-    max-height: 92vh;
+    padding: 14px 20px;
+    max-height: 94vh;
     overflow-y: auto;
+    width: min(460px, calc(100vw - 32px));
   }
   .menu-title {
-    margin-bottom: 12px;
-    font-size: 1.45rem;
+    margin-bottom: 8px;
+    font-size: 1.32rem;
+  }
+  .pause-settings {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .pause-row {
+    font-size: 0.84rem;
+  }
+  .pause-actions {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .pause-actions .title-btn {
+    flex: 1;
+    padding: 8px 10px;
+    font-size: 0.84rem;
+  }
+  .pause-controls {
+    margin: 10px 0 0;
+    padding-top: 8px;
+    gap: 3px;
+    font-size: 0.74rem;
   }
   .map-card {
     padding: 10px 12px;

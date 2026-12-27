@@ -189,6 +189,11 @@ export class InputManager {
     this.lookDeltaY += Math.max(-maxDelta, Math.min(maxDelta, dy));
   }
 
+  addZoomDelta(delta: number): void {
+    if (!this.active || this.dialogueMode) return;
+    this.zoomDelta += Math.max(-4, Math.min(4, delta));
+  }
+
   /** Reads continuous movement/action state and consumes edge-triggered jump press. */
   consumeFixedTickInput(): Pick<
     InputSnapshot,
@@ -275,6 +280,9 @@ export class InputManager {
 
   private clearHeldKeys(): void {
     this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.touchRun = false;
   }
 
   private isAnyHeld(keys: Set<string>): boolean {

@@ -193,6 +193,30 @@ export class PhysicsWorld {
     return { distance: hit.timeOfImpact, colliderHandle: hit.collider.handle };
   }
 
+  /** Casts a ray and also returns the hit surface normal (used to distinguish steps from slopes). */
+  castRayWithNormal(
+    origin: { x: number; y: number; z: number },
+    direction: { x: number; y: number; z: number },
+    maxDistance: number,
+    excludeCollider?: RAPIER.Collider,
+  ): { distance: number; normal: { x: number; y: number; z: number } } | null {
+    if (this.disposed || maxDistance <= 0) return null;
+    const ray = new RAPIER.Ray(origin, direction);
+    const hit = this.world.castRayAndGetNormal(
+      ray,
+      maxDistance,
+      true,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined,
+      excludeCollider,
+    );
+    if (!hit) return null;
+    return {
+      distance: hit.timeOfImpact,
+      normal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z },
+    };
+  }
+
   debugRender(): RAPIER.DebugRenderBuffers {
     return this.world.debugRender();
   }

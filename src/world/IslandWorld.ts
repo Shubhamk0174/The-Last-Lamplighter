@@ -1232,9 +1232,15 @@ export class IslandWorld {
     if (s.kind === 'chapel-ruins') {
       // Matched tightly to scaled (0.90) BLD_CHAPEL_RUINS.glb outer plinth/walls with open 2.54 m doorway!
       const base = { x: s.position.x, y: s.position.y, z: s.position.z };
+      // Raised stone floor slab trimmed at the doorway threshold (z_local <= 5.30) to expose the entrance step.
       physics.createStaticBox({
-        halfExtents: { x: 4.65, y: 0.2, z: 5.58 },
-        position: { x: base.x, y: base.y + 0.2, z: base.z },
+        halfExtents: { x: 4.65, y: 0.2, z: 5.44 },
+        position: { x: base.x, y: base.y + 0.2, z: base.z - 0.14 },
+      });
+      // Lower walkable front stone step (two 0.20 m rises instead of one 0.40 m wall, matching the GLB steps).
+      physics.createStaticBox({
+        halfExtents: { x: 1.62, y: 0.1, z: 0.24 },
+        position: { x: base.x, y: base.y + 0.1, z: base.z + 5.52 },
       });
       const wallCol = (hx: number, hy: number, hz: number, ox: number, oy: number, oz: number): void => {
         const c = physics.createStaticBox({

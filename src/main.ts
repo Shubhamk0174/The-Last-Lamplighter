@@ -28,7 +28,6 @@ function getRequiredElement(id: string): HTMLElement {
 async function bootstrap(): Promise<void> {
   const canvas = getRequiredElement('game-canvas') as HTMLCanvasElement;
   const loadingOverlay = getRequiredElement('loading-overlay');
-  const loadingStatus = getRequiredElement('loading-status');
   const introOverlay = getRequiredElement('intro-overlay');
   const introLine = getRequiredElement('intro-line');
   const introDots = getRequiredElement('intro-dots');
@@ -95,7 +94,6 @@ async function bootstrap(): Promise<void> {
   }
 
   try {
-    loadingStatus.textContent = 'Sagar Deep';
     const game = await Game.create(
       {
         canvas,
