@@ -25,7 +25,7 @@ const EXPECTED_ZONES: { key: string; id: string; name: string }[] = [
   { key: 'Digit6', id: 'lighthouse', name: 'Lighthouse Hill' },
 ];
 
-test('teleports to all 6 zones, lands on solid ground, opens map, and advances barriers', async ({
+test('hides dev tools by default, unlocks via secret chord, teleports 6 zones, opens map, and checks budgets', async ({
   page,
 }) => {
   const consoleErrors: string[] = [];
@@ -39,15 +39,32 @@ test('teleports to all 6 zones, lands on solid ground, opens map, and advances b
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
   await page.goto('/');
+  const introSkip = page.locator('#intro-skip');
+  await expect(introSkip).toBeVisible({ timeout: 25_000 });
+  await introSkip.click();
+
   await expect(page.locator('#play-button')).toBeVisible({ timeout: 20_000 });
+  // Asset Studio link must be hidden from players before dev mode is unlocked.
+  await expect(page.locator('.title-studio-link')).toBeHidden();
+
   await page.click('#play-button');
   await expect(page.locator('#play-overlay')).toBeHidden();
 
-  const initial = await page.evaluate(() => window.__GAME_DEBUG__?.() as IslandDebugSnapshot);
-  expect(initial.worldMode).toBe('island');
-  expect(initial.openBarriers).toEqual(['dock']);
-  expect(initial.drawCalls).toBeLessThan(200);
-  expect(initial.triangles).toBeLessThan(300_000);
+  // Verify dev hotkeys (`, 1-6) are disabled before unlocking developer mode.
+  await page.keyboard.press('Backquote');
+  await expect(page.locator('#debug-panel')).toBeHidden();
+  await page.keyboard.press('Digit2');
+  await page.waitForTimeout(250);
+  const stillAtDock = await page.evaluate(() => window.__GAME_DEBUG__?.() as IslandDebugSnapshot);
+  expect(stillAtDock.worldMode).toBe('island');
+  expect(stillAtDock.currentZone).toBe('dock');
+  expect(stillAtDock.openBarriers).toEqual(['dock']);
+  expect(stillAtDock.drawCalls).toBeLessThan(200);
+  expect(stillAtDock.triangles).toBeLessThan(300_000);
+
+  // Unlock hidden developer mode with Ctrl+Shift+Alt+D.
+  await page.keyboard.press('Control+Shift+Alt+d');
+  await expect(page.locator('#zone-banner-title')).toHaveText('Developer mode ON');
 
   // Teleport to each zone 1..6 and confirm solid grounded landing & zone banner.
   for (const z of EXPECTED_ZONES) {
@@ -60,11 +77,12 @@ test('teleports to all 6 zones, lands on solid ground, opens map, and advances b
     await expect(page.locator('#zone-banner-title')).toHaveText(z.name);
   }
 
-  // Toggle top-down map with M.
+  // Toggle coastal chart map with M and close cleanly with Escape (must not pause).
   await page.keyboard.press('KeyM');
   await expect(page.locator('#map-overlay')).toBeVisible();
-  await page.keyboard.press('KeyM');
+  await page.keyboard.press('Escape');
   await expect(page.locator('#map-overlay')).toBeHidden();
+  await expect(page.locator('#pause-overlay')).toBeHidden();
 
   // Open debug panel and advance progression step to open Village barrier + light L1.
   await page.keyboard.press('Backquote');
@@ -76,6 +94,10 @@ test('teleports to all 6 zones, lands on solid ground, opens map, and advances b
   expect(progressed.litLamps).toContain('L1');
   expect(progressed.openBarriers).toContain('village');
   expect(progressed.openBarriers).toContain('orchard');
+
+  // Locking developer mode hides debug panel immediately.
+  await page.keyboard.press('Control+Shift+Alt+d');
+  await expect(page.locator('#debug-panel')).toBeHidden();
 
   const appWarnings = consoleWarnings.filter((w) => !w.includes('GL Driver Message'));
   expect(pageErrors).toEqual([]);

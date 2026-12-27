@@ -33,7 +33,8 @@ export class DeviceShell {
     const el = document.documentElement as FullscreenEl;
     const fsEnabled = doc.fullscreenEnabled || doc.webkitFullscreenEnabled === true;
     const hasRequest =
-      typeof el.requestFullscreen === 'function' || typeof el.webkitRequestFullscreen === 'function';
+      typeof el.requestFullscreen === 'function' ||
+      typeof el.webkitRequestFullscreen === 'function';
     this.fullscreenSupported = fsEnabled && hasRequest;
   }
 

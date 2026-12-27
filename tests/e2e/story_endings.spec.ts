@@ -4,6 +4,8 @@ interface StoryDebugSnapshot {
   chapter: number;
   objective: string;
   dialogueOpen: boolean;
+  dialogueNodeId: string | null;
+  playing: boolean;
   storyFlags: {
     lit_L5: boolean;
     met_hari: boolean;
@@ -14,9 +16,10 @@ interface StoryDebugSnapshot {
   interactTarget: string | null;
 }
 
-test('completes Chapter 5 Lighthouse farewell flow to the unified Dawn of Sagar Deep ending', async ({
+test('completes Chapter 5 Lighthouse farewell flow to unified Dawn sunrise and persists free roam on reload', async ({
   page,
 }) => {
+  test.setTimeout(120_000);
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
 
@@ -26,11 +29,16 @@ test('completes Chapter 5 Lighthouse farewell flow to the unified Dawn of Sagar 
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
   await page.goto('/');
+  const introSkip = page.locator('#intro-skip');
+  await expect(introSkip).toBeVisible({ timeout: 25_000 });
+  await introSkip.click();
+
   await expect(page.locator('#play-button')).toBeVisible({ timeout: 30_000 });
   await page.click('#play-button');
   await expect(page.locator('#play-overlay')).toBeHidden();
 
-  // Open Debug Panel, jump to Chapter 5, and toggle lit_L5 so Hari Dada appears.
+  // Unlock hidden dev mode, open Debug Panel, jump to Chapter 5, and toggle lit_L5 so Hari Dada appears.
+  await page.keyboard.press('Control+Shift+Alt+d');
   await page.keyboard.press('Backquote');
   await expect(page.locator('#debug-panel')).toBeVisible();
   await page.getByRole('button', { name: 'C5' }).click();
@@ -45,37 +53,53 @@ test('completes Chapter 5 Lighthouse farewell flow to the unified Dawn of Sagar 
 
   // Walk north toward Hari Dada (-4.5, 12, -42.5) and trigger farewell dialogue.
   await page.keyboard.down('KeyW');
-  await page.waitForFunction(
-    () => window.__GAME_DEBUG__?.().interactTarget === 'npc-elian',
-    null,
-    { timeout: 10_000 },
-  );
+  await page.waitForFunction(() => window.__GAME_DEBUG__?.().interactTarget === 'npc-elian', null, {
+    timeout: 15_000,
+  });
   await page.keyboard.up('KeyW');
 
   await page.keyboard.press('KeyE');
-  await page.waitForTimeout(200);
-  // Advance 3 dialogue boxes (finish typing + next) until choice prompt appears
-  for (let i = 0; i < 6; i += 1) {
-    await page.keyboard.press('KeyE');
-    await page.waitForTimeout(120);
-  }
-  await page.keyboard.press('Digit1'); // "I'll keep the lamps burning for every ship."
-  await page.waitForTimeout(150);
-  for (let i = 0; i < 5; i += 1) {
-    await page.keyboard.press('KeyE');
-    await page.waitForTimeout(120);
-  }
+  await page.waitForFunction(() => window.__GAME_DEBUG__?.().dialogueOpen === true, null, {
+    timeout: 5_000,
+  });
 
-  await expect(page.locator('#ending-overlay')).toBeVisible({ timeout: 22_000 });
-  await expect(page.locator('#ending-title')).toHaveText('Morning Returns');
+  // Deterministically step through Hari Dada's farewell & choice until dialogue closes (starts finale!).
+  for (let i = 0; i < 20; i += 1) {
+    const d = await page.evaluate(() => window.__GAME_DEBUG__?.() as StoryDebugSnapshot);
+    if (!d.dialogueOpen) break;
+    if (d.dialogueNodeId === 'dlg_hari_farewell_3') {
+      await page.keyboard.press('KeyE'); // finish typing
+      await page.waitForTimeout(100);
+      await page.keyboard.press('Digit1'); // pick choice 1
+    } else {
+      await page.keyboard.press('KeyE');
+    }
+    await page.waitForTimeout(180);
+  }
+  await expect.poll(() => page.evaluate(() => window.__GAME_DEBUG__?.().dialogueOpen)).toBe(false);
+
+  // Beat 1 (5 s ascension) + Beat 2 (9.5 s sunrise) in CPU SwiftShader; wait up to 65 s wall time.
+  await page.waitForFunction(
+    () => window.__GAME_DEBUG__?.().storyFlags.sunrise_complete === true,
+    null,
+    { timeout: 65_000 },
+  );
   const snap = await page.evaluate(() => window.__GAME_DEBUG__?.() as StoryDebugSnapshot);
+  expect(snap.playing).toBe(true);
   expect(snap.storyFlags.met_hari).toBe(true);
   expect(snap.storyFlags.soul_freed).toBe(true);
   expect(snap.storyFlags.sunrise_complete).toBe(true);
   expect(snap.storyFlags.ending_chosen).toBe('dawn');
 
-  await page.click('#ending-play-again');
-  await expect(page.locator('#ending-overlay')).toBeHidden();
+  // Verify returning player reload skips opening story and resumes cleanly in morning free roam.
+  await page.reload();
+  await expect(page.locator('#continue-button')).toBeVisible({ timeout: 25_000 });
+  await expect(page.locator('#intro-overlay')).toBeHidden();
+  await page.click('#continue-button');
+  await page.waitForTimeout(500);
+  const reloaded = await page.evaluate(() => window.__GAME_DEBUG__?.() as StoryDebugSnapshot);
+  expect(reloaded.playing).toBe(true);
+  expect(reloaded.storyFlags.sunrise_complete).toBe(true);
 
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);

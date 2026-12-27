@@ -15,7 +15,7 @@ interface DebugSnapshot {
   stepCount: number;
 }
 
-test('loads the test course, enters play, moves the character, jumps, and toggles debug panel', async ({
+test('loads the test course, enters play, moves the character, jumps, and toggles dev debug panel', async ({
   page,
 }) => {
   const consoleErrors: string[] = [];
@@ -32,16 +32,26 @@ test('loads the test course, enters play, moves the character, jumps, and toggle
 
   await page.goto('/');
 
+  // First-time players see the skippable opening story before the title screen.
+  const introSkip = page.locator('#intro-skip');
+  await expect(introSkip).toBeVisible({ timeout: 25_000 });
+  await introSkip.click();
+
   // Wait for loading overlay to clear and play button to appear.
   const playButton = page.locator('#play-button');
   await expect(playButton).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#loading-overlay')).toBeHidden();
 
-  // Wait for debug hook to be ready, enter play, then switch to the Phase 1 Test Course.
+  // Wait for debug hook to be ready, enter play, then unlock hidden dev mode with Ctrl+Shift+Alt+D.
   await page.waitForFunction(() => typeof window.__GAME_DEBUG__ === 'function');
   await playButton.click();
   await expect(page.locator('#play-overlay')).toBeHidden();
 
+  // Debug panel must stay locked until the secret key chord is pressed.
+  await page.keyboard.press('Backquote');
+  await expect(page.locator('#debug-panel')).toBeHidden();
+
+  await page.keyboard.press('Control+Shift+Alt+d');
   await page.keyboard.press('Backquote');
   await expect(page.locator('#debug-panel')).toBeVisible();
   await page.getByRole('button', { name: 'Switch to Test Course' }).click();

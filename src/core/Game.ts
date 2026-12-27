@@ -217,6 +217,7 @@ export class Game {
   private mobileGateActive = false;
 
   private playing = false;
+  private devMode = false;
   private keepPlayingOnUnlock = false;
   private smoothedFps = 60;
   private lastFrameTimeMs = 16.67;
@@ -536,7 +537,11 @@ export class Game {
     });
 
     this.unsubscribeEvents.push(
+      this.events.on('toggleDevMode', () => {
+        this.setDevMode(!this.devMode);
+      }),
       this.events.on('toggleDebug', () => {
+        if (!this.devMode) return;
         this.debugPanel.toggle();
         if (this.debugPanel.isVisible && this.input.isPointerLocked) {
           this.keepPlayingOnUnlock = true;
@@ -547,6 +552,7 @@ export class Game {
         this.toggleMap();
       }),
       this.events.on('toggleFreeCam', () => {
+        if (!this.devMode) return;
         this.toggleFreeCam();
       }),
       this.events.on('togglePause', () => {
@@ -585,6 +591,7 @@ export class Game {
         this.dialogue.moveChoiceSelection(delta);
       }),
       this.events.on('teleportZone', (index) => {
+        if (!this.devMode) return;
         this.teleportToZone(index);
       }),
       this.events.on('pointerLockChanged', (locked) => {
@@ -894,6 +901,7 @@ export class Game {
     this.ui.canvas.removeEventListener('click', this.onCanvasClickBound);
     this.ui.canvas.removeEventListener('webglcontextlost', this.onContextLostBound);
     this.ui.mobileGate.resumeBtn.removeEventListener('click', this.onMobileGateResumeBound);
+    document.body.classList.remove('dev-mode');
 
     for (const unsubscribe of this.unsubscribeEvents) {
       unsubscribe();
@@ -1087,7 +1095,9 @@ export class Game {
     }
     if (this.shell.needsMobileGate()) {
       const portrait = this.shell.isPortrait();
-      this.ui.mobileGate.title.textContent = portrait ? 'Turn phone sideways' : 'Resume full screen';
+      this.ui.mobileGate.title.textContent = portrait
+        ? 'Turn phone sideways'
+        : 'Resume full screen';
       this.ui.mobileGate.text.textContent = portrait
         ? 'Sagar Deep is played in landscape. Rotate your phone and tap Resume.'
         : 'Tap Resume to return to landscape full screen and continue playing.';
@@ -1136,6 +1146,25 @@ export class Game {
 
   private toggleMap(): void {
     this.setMapVisible(!this.topDownMap.isVisible);
+  }
+
+  private setDevMode(enabled: boolean): void {
+    this.devMode = enabled;
+    this.input.setDevMode(enabled);
+    document.body.classList.toggle('dev-mode', enabled);
+    if (!enabled) {
+      if (this.debugPanel.isVisible) {
+        this.debugPanel.setVisible(false);
+      }
+      if (this.camera.isFreeCam) {
+        this.camera.setFreeCam(false);
+        this.input.setFreeCamLookEnabled(false);
+      }
+    }
+    this.showZoneBanner(
+      enabled ? 'Developer mode ON' : 'Developer mode OFF',
+      enabled ? '` Debug · F Free Cam · 1–6 Zones · Asset Studio' : 'Debug tools hidden',
+    );
   }
 
   private toggleFreeCam(): void {
@@ -1512,12 +1541,12 @@ export class Game {
       },
     });
 
-    // Ch 1: Optional dead harbour buoy notice on pier edge.
+    // Ch 1: Optional dead harbour buoy notice on pier edge (slim radius so pier centre reaches Govind Kaka cleanly).
     this.interaction.register({
       id: 'dock-buoy-notice',
       label: 'Inspect Harbour Buoy Lantern',
       position: { x: -1.05, y: 0.7, z: 48.2 },
-      radius: 2.5,
+      radius: 1.65,
       cameraFocusHeight: 0.8,
       onInteract: () => {
         this.camera.setDialogueFocus({ x: -1.05, y: 1.4, z: 48.2 });
@@ -1823,7 +1852,8 @@ export class Game {
       position: { x: -7.7, y: 12.58, z: -41.64 },
       radius: 3.1,
       cameraFocusHeight: 0.9,
-      isAvailable: () => !this.storyState.getFlag('turned_L5_valve'),
+      isAvailable: () =>
+        !this.storyState.getFlag('turned_L5_valve') && !this.storyState.getFlag('lit_L5'),
       onInteract: () => {
         this.audio.play('puzzleSolved');
         this.camera.setDialogueFocus({ x: -7.7, y: 12.9, z: -41.64 });
@@ -2216,7 +2246,8 @@ export class Game {
       this.playing &&
       !this.camera.isFreeCam &&
       !this.dialogue.isOpen &&
-      !this.activeEventCam
+      !this.activeEventCam &&
+      !this.ending.isOpen
     ) {
       this.interaction.update(
         playerTelemetry.position,

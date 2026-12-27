@@ -34,6 +34,7 @@ export interface FreeCamInputSnapshot {
 }
 
 export interface InputEventMap {
+  toggleDevMode: undefined;
   toggleDebug: undefined;
   toggleMap: undefined;
   toggleFreeCam: undefined;

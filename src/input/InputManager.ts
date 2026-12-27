@@ -51,6 +51,7 @@ export class InputManager {
   private lastDragY = 0;
   private freeCamLookEnabled = false;
   private dialogueMode = false;
+  private devMode = false;
   private active = true;
   private touchMoveX = 0;
   private touchMoveY = 0;
@@ -140,6 +141,10 @@ export class InputManager {
     }
   }
 
+  setDevMode(enabled: boolean): void {
+    this.devMode = enabled;
+  }
+
   setActive(active: boolean): void {
     this.active = active;
     if (!active) {
@@ -213,7 +218,10 @@ export class InputManager {
 
     const keyX = right - left;
     const keyY = forward - backward;
-    const useTouch = keyX === 0 && keyY === 0 && (Math.abs(this.touchMoveX) > 0.01 || Math.abs(this.touchMoveY) > 0.01);
+    const useTouch =
+      keyX === 0 &&
+      keyY === 0 &&
+      (Math.abs(this.touchMoveX) > 0.01 || Math.abs(this.touchMoveY) > 0.01);
 
     return {
       moveX: useTouch ? this.touchMoveX : keyX,
@@ -299,13 +307,20 @@ export class InputManager {
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
+    // Secret developer-mode chord: Ctrl + Shift + Alt + D (hidden from players).
+    if (event.ctrlKey && event.shiftKey && event.altKey && event.code === 'KeyD' && !event.repeat) {
+      event.preventDefault();
+      this.events.emit('toggleDevMode', undefined);
+      return;
+    }
+
     if (event.code === 'Escape' && !event.repeat && !this.dialogueMode) {
       event.preventDefault();
       this.events.emit('togglePause', undefined);
       return;
     }
 
-    if (DEBUG_TOGGLE_KEYS.has(event.code)) {
+    if (this.devMode && DEBUG_TOGGLE_KEYS.has(event.code)) {
       if (!event.repeat) {
         event.preventDefault();
         this.events.emit('toggleDebug', undefined);
@@ -347,7 +362,7 @@ export class InputManager {
       return;
     }
 
-    if (FREE_CAM_TOGGLE_KEYS.has(event.code) && !event.repeat) {
+    if (this.devMode && FREE_CAM_TOGGLE_KEYS.has(event.code) && !event.repeat) {
       event.preventDefault();
       this.events.emit('toggleFreeCam', undefined);
       return;
@@ -360,7 +375,7 @@ export class InputManager {
     }
 
     const teleportIdx = TELEPORT_KEYS[event.code];
-    if (teleportIdx !== undefined && !event.repeat) {
+    if (this.devMode && teleportIdx !== undefined && !event.repeat) {
       event.preventDefault();
       this.events.emit('teleportZone', teleportIdx);
       return;

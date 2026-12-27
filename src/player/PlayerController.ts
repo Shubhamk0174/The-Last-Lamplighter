@@ -214,7 +214,8 @@ export class PlayerController {
     // Vertical integration with stronger gravity when falling.
     // When grounded and completely idle, avoid slamming downward into flat box colliders every tick
     // (which causes micro vertical ping-pong between characterOffset and normalNudgeFactor).
-    const idleOnFlatGround = this.grounded && !this.sliding && !hasMoveInput && !jumpedThisTick && this.slopeAngleDeg < 2;
+    const idleOnFlatGround =
+      this.grounded && !this.sliding && !hasMoveInput && !jumpedThisTick && this.slopeAngleDeg < 2;
     let deltaY: number;
     if (idleOnFlatGround) {
       this.verticalVelocity = -0.05;

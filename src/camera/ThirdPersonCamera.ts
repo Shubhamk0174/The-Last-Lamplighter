@@ -110,15 +110,17 @@ export class ThirdPersonCamera {
 
     if (input.zoomDelta !== 0) {
       // Scroll up (negative deltaY) speeds up, scroll down slows down.
-      this.freeCamSpeed = clamp(this.freeCamSpeed * (input.zoomDelta < 0 ? 1.2 : 1 / 1.2), 2.0, 42.0);
+      this.freeCamSpeed = clamp(
+        this.freeCamSpeed * (input.zoomDelta < 0 ? 1.2 : 1 / 1.2),
+        2.0,
+        42.0,
+      );
     }
 
     const cosP = Math.cos(this.freePitch);
-    this.freeForward.set(
-      -Math.sin(this.freeYaw) * cosP,
-      Math.sin(this.freePitch),
-      -Math.cos(this.freeYaw) * cosP,
-    ).normalize();
+    this.freeForward
+      .set(-Math.sin(this.freeYaw) * cosP, Math.sin(this.freePitch), -Math.cos(this.freeYaw) * cosP)
+      .normalize();
     this.freeRight.crossVectors(this.freeForward, this.worldUp).normalize();
 
     const speed = this.freeCamSpeed * (input.fast ? 2.6 : 1.0);

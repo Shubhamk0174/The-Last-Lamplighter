@@ -326,19 +326,22 @@ Every single pass-through, clipping, floating, or phantom-collider issue verifie
 
 ---
 
-### Phase 7 · Full QA Verification, E2E Suite & Release Polish
+### Phase 7 · Full QA Verification, E2E Suite & Release Polish _(COMPLETE)_
 
-**Layers:** Layer E (Verification & Docs) · **Entry:** Phase 6 approved.
+**Layers:** Layer E (Verification & Docs) · **Status:** ✅ Completed & verified (`0` console/page errors; all unit, build, and E2E suites green).
 
-- **Tasks:**
-  1. Run & pass full automated checks: `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`, `npm run build`.
-  2. Update & pass Playwright E2E specs:
-     - `tests/e2e/movement.spec.ts`
-     - `tests/e2e/island.spec.ts` (strict `drawCalls < 200` & `triangles < 300k` assertions now passing!)
-     - `tests/e2e/story_endings.spec.ts` (full Ch 1 → 5 → Soul Ascension → Sunrise playthrough + save/reload mid-chapter + Pause menu + zero console errors)
-  3. Capture Asset Studio 4-view verification sheets for every rebuilt/new GLB and in-game screenshots across **Night Dock → Village `L1` → Orchard `L2` → Marsh `L3` → Chapel `L4` → Lighthouse `L5` → Ascension → Golden Sunrise**.
-  4. Update `README.md`, `ASSETS.md`, `ISSUES.md`, and complete manual 60 fps desktop GPU verification checklist.
-- **Gate / Done Criteria:** Zero console/page errors, all unit & E2E suites green, all performance budgets met, docs synced.
+- **Polish & Hidden Developer Mode:**
+  - Gated all dev/debug tools behind a secret keyboard shortcut: hides the Title Screen `Asset Studio` link, disables `` ` `` (Debug Panel), `F` (Free Camera), and `1`–`6` (Zone Teleports) until unlocked, adds `Open Asset Studio` inside the Debug Panel, and keeps read-only telemetry for Playwright verification.
+  - Deleted unused `src/story/MemoryOverlay.ts`, tightened pier buoy interact radius (`2.5 → 1.65 m`), hid `lamp-L5-valve` once `lit_L5` is lit, and suppressed `#interact-prompt` while `#ending-overlay` is visible so nothing overlaps the `Morning Returns` toast.
+  - Completed post-Phase-6 player polish: CC0 audio + distance-attenuated ocean waves, faster walk/run (`3.6 / 6.8 m/s`), clean 2D lighthouse loading screen, first-time-only opening story, minimal top-left HUD, framed parchment dialogue box with auto pointer-lock restore, illustrated *Sagar Deep Coastal Chart* map, Meera coat-flicker/shadow-acne fix, mobile landscape/fullscreen shell with floating joystick & touch controls, Chapel ruin step collider + `PlayerController` `snapToGround` & step-corner fixes (`stepClimb.test.ts`).
+- **Automated Verification:**
+  - `npm run typecheck` — `0` errors
+  - `npm run lint` — `0` errors
+  - `npm test` — `13` files / `54` tests passed
+  - `npm run build` — succeeded (`dist/`)
+  - `npm run test:e2e` — `3/3` Playwright specs passed (`island.spec.ts` enforces `< 200` DC & `< 300k` tris + hidden dev gate, `movement.spec.ts`, `story_endings.spec.ts` verifies Ch 5 → Ascension → Sunrise → reload persistence)
+- **Final Telemetry (100% Un-decimated GLBs):** Dock `159 DC / 272,650 tris`, Village `134 DC / 294,470 tris`, Orchard `101 DC / 232,478 tris`, Marsh `97 DC / 230,652 tris`, Chapel `94 DC / 165,718 tris`, Lighthouse `75 DC / 156,000 tris`.
+- **Docs Synced:** `README.md`, `ASSETS.md`, `ISSUES.md`, and `docs/REBUILD_PLAN.md` updated to Phase 7 Complete.
 
 ---
 

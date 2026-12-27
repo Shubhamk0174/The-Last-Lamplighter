@@ -9,10 +9,19 @@ describe('step climbing, flush-ledge jumping & steep slopes', () => {
     cfg.player.spawnPosition = { x: 28, y: 4.82, z: -23.5 };
     const phys = await PhysicsWorld.create(cfg);
     // Flat courtyard ground (top y = 4.80)
-    phys.createStaticBox({ halfExtents: { x: 10, y: 0.5, z: 10 }, position: { x: 28, y: 4.3, z: -25 } });
+    phys.createStaticBox({
+      halfExtents: { x: 10, y: 0.5, z: 10 },
+      position: { x: 28, y: 4.3, z: -25 },
+    });
     // Chapel floor slab (top y = 5.20, front edge z = -25.70) & lower step (top y = 5.00, z in [-25.72, -25.24])
-    phys.createStaticBox({ halfExtents: { x: 4.65, y: 0.2, z: 5.44 }, position: { x: 28, y: 5.0, z: -31.14 } });
-    phys.createStaticBox({ halfExtents: { x: 1.62, y: 0.1, z: 0.24 }, position: { x: 28, y: 4.9, z: -25.48 } });
+    phys.createStaticBox({
+      halfExtents: { x: 4.65, y: 0.2, z: 5.44 },
+      position: { x: 28, y: 5.0, z: -31.14 },
+    });
+    phys.createStaticBox({
+      halfExtents: { x: 1.62, y: 0.1, z: 0.24 },
+      position: { x: 28, y: 4.9, z: -25.48 },
+    });
 
     const player = new PlayerController(phys, cfg);
     let sawSlide = false;
@@ -37,9 +46,15 @@ describe('step climbing, flush-ledge jumping & steep slopes', () => {
     const cfg = cloneGameConfig();
     cfg.player.spawnPosition = { x: 0, y: 0.02, z: 1.5 };
     const phys = await PhysicsWorld.create(cfg);
-    phys.createStaticBox({ halfExtents: { x: 10, y: 0.5, z: 10 }, position: { x: 0, y: -0.5, z: 0 } });
+    phys.createStaticBox({
+      halfExtents: { x: 10, y: 0.5, z: 10 },
+      position: { x: 0, y: -0.5, z: 0 },
+    });
     // Solid 0.40 m high ledge with NO intermediate step (front edge z = 0)
-    phys.createStaticBox({ halfExtents: { x: 4, y: 0.2, z: 3 }, position: { x: 0, y: 0.2, z: -3 } });
+    phys.createStaticBox({
+      halfExtents: { x: 4, y: 0.2, z: 3 },
+      position: { x: 0, y: 0.2, z: -3 },
+    });
 
     const player = new PlayerController(phys, cfg);
     // Walk until pressed flush against the ledge (z ≈ 0.27).
@@ -73,7 +88,10 @@ describe('step climbing, flush-ledge jumping & steep slopes', () => {
     const cfg = cloneGameConfig();
     cfg.player.spawnPosition = { x: 0, y: 2.5, z: 0 };
     const phys = await PhysicsWorld.create(cfg);
-    phys.createStaticBox({ halfExtents: { x: 10, y: 0.5, z: 10 }, position: { x: 0, y: -0.5, z: 0 } });
+    phys.createStaticBox({
+      halfExtents: { x: 10, y: 0.5, z: 10 },
+      position: { x: 0, y: -0.5, z: 0 },
+    });
     const angle = (60 * Math.PI) / 180;
     phys.createStaticBox({
       halfExtents: { x: 4, y: 0.2, z: 4 },

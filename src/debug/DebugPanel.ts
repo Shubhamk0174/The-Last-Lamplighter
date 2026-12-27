@@ -1,10 +1,6 @@
 import { DEFAULT_GAME_CONFIG, type GameConfig } from '../config/gameConfig';
 import type { PlayerTelemetry } from '../player/PlayerController';
-import {
-  ALL_STORY_FLAG_KEYS,
-  type StoryFlagKey,
-  type StoryFlags,
-} from '../story/storyFlags';
+import { ALL_STORY_FLAG_KEYS, type StoryFlagKey, type StoryFlags } from '../story/storyFlags';
 import type { LampId } from '../world/islandLayout';
 
 export type WorldMode = 'island' | 'test-course';
@@ -261,6 +257,12 @@ export class DebugPanel {
     });
     worldRow.append(mapBtn, this.freeCamBtn, this.switchWorldBtn);
     worldSection.appendChild(worldRow);
+
+    worldSection.appendChild(
+      this.createActionButton('Open Asset Studio', () => {
+        window.open('./assets.html', '_blank', 'noopener');
+      }),
+    );
 
     const tpRow = document.createElement('div');
     tpRow.className = 'debug-btn-row';

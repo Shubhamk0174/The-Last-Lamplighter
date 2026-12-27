@@ -241,7 +241,12 @@ export class IslandWorld {
   private mothStoneMats: THREE.MeshStandardMaterial[] = [];
   private boundaryHandles: BoundaryAssetHandles | null = null;
   private readonly bobbingBoats: { obj: THREE.Object3D; baseY: number; phase: number }[] = [];
-  private readonly distanceCulls: { obj: THREE.Object3D; cx: number; cz: number; maxDist: number }[] = [];
+  private readonly distanceCulls: {
+    obj: THREE.Object3D;
+    cx: number;
+    cz: number;
+    maxDist: number;
+  }[] = [];
   private readonly managedMixers: ManagedMixer[] = [];
   private readonly animatedTargetRoots = new Set<THREE.Object3D>();
   private readonly windUniforms: { value: number }[] = [];
@@ -357,9 +362,7 @@ export class IslandWorld {
     }
     for (const lId of ['L3', 'L4', 'L5'] as const) {
       const vis = this.lampVisuals.get(lId);
-      const glb = this.glbGroup.children.find(
-        (c) => c.name === `GLB_${vis?.def.assetId ?? ''}`,
-      );
+      const glb = this.glbGroup.children.find((c) => c.name === `GLB_${vis?.def.assetId ?? ''}`);
       if (vis && glb) {
         this.distanceCulls.push({
           obj: glb,
@@ -438,7 +441,11 @@ export class IslandWorld {
 
       visual.bulbMat.color.setHex(lit ? 0xffe6a6 : 0x62707a);
       visual.bulbMat.emissive.setHex(lit ? 0xffae42 : 0x000000);
-      visual.bulbMat.emissiveIntensity = lit ? (instant ? 1.6 : visual.bulbMat.emissiveIntensity) : 0.0;
+      visual.bulbMat.emissiveIntensity = lit
+        ? instant
+          ? 1.6
+          : visual.bulbMat.emissiveIntensity
+        : 0.0;
       visual.halo.visible = lit;
       visual.pointLight.visible = lit;
       if (!lit) {
@@ -448,7 +455,11 @@ export class IslandWorld {
       }
 
       for (const em of visual.glbEmissiveMats) {
-        em.emissiveIntensity = lit ? (instant || !this.glbsLoaded ? 1.55 : em.emissiveIntensity) : 0.08;
+        em.emissiveIntensity = lit
+          ? instant || !this.glbsLoaded
+            ? 1.55
+            : em.emissiveIntensity
+          : 0.08;
       }
 
       this.energyStreams?.setLampLit(lampId, lit, instant || !this.glbsLoaded);
@@ -479,7 +490,13 @@ export class IslandWorld {
         gate.mesh.position.y = gate.baseY + gate.openProgress * 2.6;
         gate.mesh.scale.set(1 + gate.openProgress * 0.42, 1 + gate.openProgress * 0.14, 1);
         if (gate.fogMat) gate.fogMat.opacity = 0.56 * (1 - gate.openProgress);
-      } else if (open && !wasOpen && gate.pos && gate.yawRad !== undefined && gate.width !== undefined) {
+      } else if (
+        open &&
+        !wasOpen &&
+        gate.pos &&
+        gate.yawRad !== undefined &&
+        gate.width !== undefined
+      ) {
         gate.openProgress = 0;
         gate.mesh.visible = true;
         this.worldVfx?.triggerMistDispersalBurst(gate.pos, gate.yawRad, gate.width);
@@ -635,7 +652,8 @@ export class IslandWorld {
     // Smoothly wind up windmill sails & crank gears instead of snapping instantly!
     if (this.windmillTurned && this.windmillSpeedScale < 1) {
       this.windmillSpeedScale = Math.min(1, this.windmillSpeedScale + dt * 0.42);
-      const eased = this.windmillSpeedScale * this.windmillSpeedScale * (3 - 2 * this.windmillSpeedScale);
+      const eased =
+        this.windmillSpeedScale * this.windmillSpeedScale * (3 - 2 * this.windmillSpeedScale);
       this.windmillActions.forEach((action, idx) => {
         const base = this.windmillBaseScales[idx] ?? 0.7;
         action.timeScale = base * Math.max(0.08, eased);
@@ -662,7 +680,8 @@ export class IslandWorld {
         for (const em of visual.glbEmissiveMats) {
           em.emissiveIntensity = 1.55 * steady;
         }
-        const hScale = 3.2 * (0.45 + Math.min(1.0, k * 2.8) * 0.55 + Math.max(0, flare - 1.0) * 0.22);
+        const hScale =
+          3.2 * (0.45 + Math.min(1.0, k * 2.8) * 0.55 + Math.max(0, flare - 1.0) * 0.22);
         visual.halo.scale.set(hScale, hScale, 1);
       }
     }
@@ -1050,7 +1069,8 @@ export class IslandWorld {
       temp.lerp(cMarsh, marshW * 0.75);
 
       // Warm dirt roads fading smoothly into grassy shoulders
-      const pathW = (1 - smooth(1.15, 2.75, pathDist)) * smooth(WATER_LEVEL_Y + 0.05, WATER_LEVEL_Y + 0.45, y);
+      const pathW =
+        (1 - smooth(1.15, 2.75, pathDist)) * smooth(WATER_LEVEL_Y + 0.05, WATER_LEVEL_Y + 0.45, y);
       temp.lerp(cPath, pathW * 0.92);
 
       // Village Square sandstone apron under radial cobble rings
@@ -1061,7 +1081,8 @@ export class IslandWorld {
       temp.lerp(cSand, sandW);
 
       // Steep rocky cliff facets (smooth slope ramp, never harsh alternating triangles!)
-      const rockW = (1 - smooth(0.76, 0.91, ny)) * smooth(WATER_LEVEL_Y + 0.0, WATER_LEVEL_Y + 0.85, y);
+      const rockW =
+        (1 - smooth(0.76, 0.91, ny)) * smooth(WATER_LEVEL_Y + 0.0, WATER_LEVEL_Y + 0.85, y);
       temp.lerp(y < WATER_LEVEL_Y + 1.1 ? cWetRock : cRock, rockW);
 
       // Shallow-to-deep seabed fade below ocean
@@ -1242,7 +1263,14 @@ export class IslandWorld {
         halfExtents: { x: 1.62, y: 0.1, z: 0.24 },
         position: { x: base.x, y: base.y + 0.1, z: base.z + 5.52 },
       });
-      const wallCol = (hx: number, hy: number, hz: number, ox: number, oy: number, oz: number): void => {
+      const wallCol = (
+        hx: number,
+        hy: number,
+        hz: number,
+        ox: number,
+        oy: number,
+        oz: number,
+      ): void => {
         const c = physics.createStaticBox({
           halfExtents: { x: hx, y: hy, z: hz },
           position: { x: base.x + ox, y: base.y + oy, z: base.z + oz },
@@ -1270,7 +1298,7 @@ export class IslandWorld {
 
     if (s.kind === 'bakery') {
       // Matched tightly to scaled (0.80) BLD_BAKERY.glb [-2.85..+3.99, -2.82..+3.10]
-      this.addLocalBoxCollider(physics, s, -0.04, 2.9, 0.08, 2.80, 2.9, 2.84);
+      this.addLocalBoxCollider(physics, s, -0.04, 2.9, 0.08, 2.8, 2.9, 2.84);
       // Domed brick oven annex & firewood stack on local +X
       this.addLocalBoxCollider(physics, s, 2.95, 1.9, -0.58, 1.12, 1.9, 1.24);
       // Front bread display counter / entry steps overhang
@@ -1320,11 +1348,11 @@ export class IslandWorld {
       });
     } else if (s.kind === 'windmill-crank') {
       // Offset box matching PROP_WINDMILL_CRANK.glb [-0.51..0.73, 0..1.39, -0.43..0.50]
-      const col = this.addLocalBoxCollider(physics, s, 0.11, 0.70, 0.04, 0.64, 0.70, 0.48);
+      const col = this.addLocalBoxCollider(physics, s, 0.11, 0.7, 0.04, 0.64, 0.7, 0.48);
       this.interactableColliderHandles.set(s.id, col.handle);
       return;
     } else if (s.kind === 'chapel-mirror') {
-      collider = physics.createStaticCylinder(0.50, 0.95, {
+      collider = physics.createStaticCylinder(0.5, 0.95, {
         x: s.position.x,
         y: s.position.y + 0.95,
         z: s.position.z,
@@ -1343,7 +1371,7 @@ export class IslandWorld {
       // Matched to scaled (0.95) PROP_ROWBOAT.glb seated at WATER_LEVEL_Y - 0.12
       const col = physics.createStaticBox({
         halfExtents: { x: 0.96, y: 0.68, z: 1.88 },
-        position: { x: s.position.x, y: WATER_LEVEL_Y + 0.30, z: s.position.z },
+        position: { x: s.position.x, y: WATER_LEVEL_Y + 0.3, z: s.position.z },
         rotationEuler: { x: 0, y: s.yawRad, z: 0 },
       });
       this.unsafeColliderHandles.add(col.handle);
@@ -1369,7 +1397,7 @@ export class IslandWorld {
     // Cohesive handcrafted timber lake bridge & octagonal hub deck (deck top flush at y = 0.60 m).
     const bridgeParts: THREE.BufferGeometry[] = [];
     const ropeParts: THREE.BufferGeometry[] = [];
-    const deckTopY = 0.60;
+    const deckTopY = 0.6;
     const bridgeWidth = 2.48;
     const halfW = bridgeWidth * 0.5;
     const plankH = 0.08;
@@ -1492,7 +1520,7 @@ export class IslandWorld {
           mx + nx * (halfW - 0.34) * s,
           deckTopY - plankH - 0.13,
           mz + nz * (halfW - 0.34) * s,
-          0.20,
+          0.2,
           0.24,
           len + 0.42,
           yaw,
@@ -1504,7 +1532,7 @@ export class IslandWorld {
       for (const t of [0.08, 0.5, 0.92]) {
         const bx = a.x + dx * t;
         const bz = a.z + dz * t;
-        addBeam(bx, deckTopY - plankH - 0.24, bz, bridgeWidth + 0.24, 0.20, 0.22, yaw, 0x45301f);
+        addBeam(bx, deckTopY - plankH - 0.24, bz, bridgeWidth + 0.24, 0.2, 0.22, yaw, 0x45301f);
       }
 
       // Individual weathered transverse planks with crisp gaps so water glints beneath!
@@ -1600,7 +1628,7 @@ export class IslandWorld {
       const px = hubCenterX + Math.cos(a) * (hubRadius - 0.08);
       const pz = hubCenterZ + Math.sin(a) * (hubRadius - 0.08);
       octPosts.push([px, pz]);
-      addPiling(px, pz, 1.50);
+      addPiling(px, pz, 1.5);
     }
     for (let k = 0; k < 8; k += 1) {
       const p0 = octPosts[k];
@@ -1610,17 +1638,19 @@ export class IslandWorld {
       const mz = (p0[1] + p1[1]) * 0.5;
       const edgeLen = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
       const edgeYaw = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
-      addBeam(mx, deckTopY - 0.10, mz, 0.18, 0.22, edgeLen + 0.12, edgeYaw, 0x452f1e);
+      addBeam(mx, deckTopY - 0.1, mz, 0.18, 0.22, edgeLen + 0.12, edgeYaw, 0x452f1e);
       // Leave clear entry openings facing boardwalk SW (angle ~2.8 rad) and N (angle ~-1.35 rad)
       const edgeAngle = Math.atan2(mz - hubCenterZ, mx - hubCenterX);
-      const isSwEntry = Math.abs(Math.atan2(Math.sin(edgeAngle - 2.8), Math.cos(edgeAngle - 2.8))) < 0.65;
-      const isNorthEntry = Math.abs(Math.atan2(Math.sin(edgeAngle + 1.32), Math.cos(edgeAngle + 1.32))) < 0.65;
+      const isSwEntry =
+        Math.abs(Math.atan2(Math.sin(edgeAngle - 2.8), Math.cos(edgeAngle - 2.8))) < 0.65;
+      const isNorthEntry =
+        Math.abs(Math.atan2(Math.sin(edgeAngle + 1.32), Math.cos(edgeAngle + 1.32))) < 0.65;
       if (!isSwEntry && !isNorthEntry) {
         addSaggingRope(p0[0], 1.28, p0[1], p1[0], 1.28, p1[1], 0.12);
-        addSaggingRope(p0[0], 0.90, p0[1], p1[0], 0.90, p1[1], 0.09);
+        addSaggingRope(p0[0], 0.9, p0[1], p1[0], 0.9, p1[1], 0.09);
         const railCol = physics.createStaticBox({
           halfExtents: { x: 0.085, y: 0.56, z: (edgeLen + 0.1) * 0.5 },
-          position: { x: mx, y: deckTopY + 0.50, z: mz },
+          position: { x: mx, y: deckTopY + 0.5, z: mz },
           rotationEuler: { x: 0, y: edgeYaw, z: 0 },
         });
         this.unsafeColliderHandles.add(railCol.handle);
@@ -1634,7 +1664,7 @@ export class IslandWorld {
       this.ab.trackMat(
         new THREE.MeshStandardMaterial({
           vertexColors: true,
-          roughness: 0.90,
+          roughness: 0.9,
           metalness: 0.04,
           flatShading: true,
         }),
@@ -1668,13 +1698,23 @@ export class IslandWorld {
       const st = STEPPING_STONES[i];
       if (!st) continue;
       const r = hashSeed(seed++);
-      const base = new THREE.CylinderGeometry(0.76 + r * 0.14, 0.98 + r * 0.16, 1.85, 7).toNonIndexed();
+      const base = new THREE.CylinderGeometry(
+        0.76 + r * 0.14,
+        0.98 + r * 0.16,
+        1.85,
+        7,
+      ).toNonIndexed();
       base.rotateY(i * 0.9);
       base.scale(1.0 + (r - 0.5) * 0.25, 1.0, 0.88 + (r - 0.5) * 0.22);
       base.translate(st.x, -0.78, st.z);
       pushColored(stoneParts, base, i % 2 === 0 ? 0x5c6460 : 0x676d66);
       // Mossy flat top rim cap
-      const cap = new THREE.CylinderGeometry(0.68 + r * 0.12, 0.78 + r * 0.12, 0.12, 7).toNonIndexed();
+      const cap = new THREE.CylinderGeometry(
+        0.68 + r * 0.12,
+        0.78 + r * 0.12,
+        0.12,
+        7,
+      ).toNonIndexed();
       cap.rotateY(i * 0.9);
       cap.scale(1.0 + (r - 0.5) * 0.25, 1.0, 0.88 + (r - 0.5) * 0.22);
       cap.translate(st.x, 0.14, st.z);
@@ -2072,7 +2112,7 @@ export class IslandWorld {
       fCtx.fillRect(0, 0, 256, 128);
       // Soft swirling cloud wisps across curtain
       for (let i = 0; i < 18; i += 1) {
-        const cx = ((i * 53) % 256);
+        const cx = (i * 53) % 256;
         const cy = 32 + ((i * 29) % 80);
         const rx = 34 + (i % 4) * 14;
         const g2 = fCtx.createRadialGradient(cx, cy, 4, cx, cy, rx);
@@ -2250,7 +2290,11 @@ export class IslandWorld {
         }
       });
     }
-    this.managedMixers.push({ mixer, action, ...(options?.gatedByLamp ? { gatedByLamp: options.gatedByLamp } : {}) });
+    this.managedMixers.push({
+      mixer,
+      action,
+      ...(options?.gatedByLamp ? { gatedByLamp: options.gatedByLamp } : {}),
+    });
   }
 
   private applyWindSway(instGroup: THREE.Group, amplitude: number, speed: number): void {
@@ -2297,7 +2341,12 @@ export class IslandWorld {
   }
 
   private mountStructureGlb(s: StructureDef): void {
-    const mount = (obj: THREE.Object3D, px = s.position.x, py = s.position.y, pz = s.position.z): void => {
+    const mount = (
+      obj: THREE.Object3D,
+      px = s.position.x,
+      py = s.position.y,
+      pz = s.position.z,
+    ): void => {
       obj.position.set(px, py, pz);
       obj.rotation.y = s.yawRad;
       this.glbGroup.add(obj);
@@ -2352,7 +2401,12 @@ export class IslandWorld {
       case 'well': {
         const well = this.glbLib.instantiate('PROP_WELL');
         if (!well) return;
-        mount(well, s.position.x, sampleIslandHeight(s.position.x, s.position.z) - 0.04, s.position.z);
+        mount(
+          well,
+          s.position.x,
+          sampleIslandHeight(s.position.x, s.position.z) - 0.04,
+          s.position.z,
+        );
         this.attachClip('PROP_WELL', well, 'DrawWater', { timeScale: 0.65 });
         break;
       }
@@ -2360,27 +2414,47 @@ export class IslandWorld {
         const cottage = this.glbLib.instantiate('BLD_COTTAGE');
         if (!cottage) return;
         cottage.scale.setScalar(0.84);
-        mount(cottage, s.position.x, sampleIslandHeight(s.position.x, s.position.z) - 0.08, s.position.z);
+        mount(
+          cottage,
+          s.position.x,
+          sampleIslandHeight(s.position.x, s.position.z) - 0.08,
+          s.position.z,
+        );
         break;
       }
       case 'bakery': {
         const bakery = this.glbLib.instantiate('BLD_BAKERY');
         if (!bakery) return;
         bakery.scale.setScalar(0.8);
-        mount(bakery, s.position.x, sampleIslandHeight(s.position.x, s.position.z) - 0.06, s.position.z);
+        mount(
+          bakery,
+          s.position.x,
+          sampleIslandHeight(s.position.x, s.position.z) - 0.06,
+          s.position.z,
+        );
         break;
       }
       case 'orchard-shed': {
         const shed = this.glbLib.instantiate('BLD_ORCHARD_SHED');
         if (!shed) return;
-        mount(shed, s.position.x, sampleIslandHeight(s.position.x, s.position.z) - 0.06, s.position.z);
+        mount(
+          shed,
+          s.position.x,
+          sampleIslandHeight(s.position.x, s.position.z) - 0.06,
+          s.position.z,
+        );
         break;
       }
       case 'keeper-cottage': {
         const kc = this.glbLib.instantiate('BLD_KEEPER_COTTAGE');
         if (!kc) return;
         kc.scale.setScalar(0.86);
-        mount(kc, s.position.x, sampleIslandHeight(s.position.x, s.position.z) - 0.08, s.position.z);
+        mount(
+          kc,
+          s.position.x,
+          sampleIslandHeight(s.position.x, s.position.z) - 0.08,
+          s.position.z,
+        );
         break;
       }
       case 'windmill': {
@@ -2395,7 +2469,12 @@ export class IslandWorld {
             });
           }
         });
-        mount(wm, s.position.x, sampleIslandHeight(s.position.x, s.position.z) - 0.18, s.position.z);
+        mount(
+          wm,
+          s.position.x,
+          sampleIslandHeight(s.position.x, s.position.z) - 0.18,
+          s.position.z,
+        );
         this.attachClip('BLD_WINDMILL', wm, 'Spin', { timeScale: 0.72 });
         const lastMixer = this.managedMixers[this.managedMixers.length - 1];
         if (lastMixer) {
@@ -2414,7 +2493,12 @@ export class IslandWorld {
             node.visible = this.windmillTurned;
           }
         });
-        mount(crank, s.position.x, sampleIslandHeight(s.position.x, s.position.z) - 0.04, s.position.z);
+        mount(
+          crank,
+          s.position.x,
+          sampleIslandHeight(s.position.x, s.position.z) - 0.04,
+          s.position.z,
+        );
         this.attachClip('PROP_WINDMILL_CRANK', crank, 'CrankTurn', { timeScale: 0.65 });
         const lastMixer = this.managedMixers[this.managedMixers.length - 1];
         if (lastMixer) {
@@ -2428,7 +2512,12 @@ export class IslandWorld {
         const chapel = this.glbLib.instantiate('BLD_CHAPEL_RUINS');
         if (!chapel) return;
         chapel.scale.setScalar(0.9);
-        mount(chapel, s.position.x, sampleIslandHeight(s.position.x, s.position.z) - 0.08, s.position.z);
+        mount(
+          chapel,
+          s.position.x,
+          sampleIslandHeight(s.position.x, s.position.z) - 0.08,
+          s.position.z,
+        );
         break;
       }
       case 'chapel-mirror': {
@@ -2449,7 +2538,9 @@ export class IslandWorld {
           this.chapelMirrorBaseYaw[0] = s.yawRad;
           this.chapelMirrorObjects[0] = mirror;
           mirror.rotation.y = s.yawRad + this.chapelMirrorAngles[0] * (Math.PI * 0.5);
-          this.collapseGroupOpaqueMeshes(mirror, 'ChapelMirror_0_Batched', 0.62, 0.16, false, ['Glass']);
+          this.collapseGroupOpaqueMeshes(mirror, 'ChapelMirror_0_Batched', 0.62, 0.16, false, [
+            'Glass',
+          ]);
           this.animatedTargetRoots.add(mirror);
         } else {
           const mirrorIdx = s.id.endsWith('2') ? 2 : s.id.endsWith('3') ? 3 : 1;
@@ -2559,7 +2650,7 @@ export class IslandWorld {
             : cluster.kind === 'pine' || cluster.kind === 'apple' || cluster.kind === 'marsh-tree'
               ? -0.22
               : cluster.kind === 'reed'
-                ? -0.20
+                ? -0.2
                 : 0.0;
         if (shouldSkipNatureInstance(cluster.kind, it.position.x, it.position.z)) continue;
         dummy.position.set(it.position.x, it.position.y + ySink, it.position.z);
@@ -2589,7 +2680,7 @@ export class IslandWorld {
         } else if (cluster.kind === 'marsh-tree') {
           this.applyWindSway(instGroup, 0.05, 1.1);
         } else if (cluster.kind === 'reed') {
-          this.applyWindSway(instGroup, 0.10, 2.0);
+          this.applyWindSway(instGroup, 0.1, 2.0);
         }
         this.glbGroup.add(instGroup);
       }
@@ -2644,8 +2735,8 @@ export class IslandWorld {
     };
 
     // Dock vignette cluster resting neatly on pier edge (solid bollard/basket, statically batched!)
-    place('PROP_SET_DOCK', -1.05, 0.70, 48.2, 0.35, 0.88);
-    addBox(-1.05, 0.70, 48.2, 0.75 * 0.88, 0.54 * 0.88, 0.42 * 0.88, 0.35);
+    place('PROP_SET_DOCK', -1.05, 0.7, 48.2, 0.35, 0.88);
+    addBox(-1.05, 0.7, 48.2, 0.75 * 0.88, 0.54 * 0.88, 0.42 * 0.88, 0.35);
 
     // Ancient moth-carved stone marker beside the chapel / lighthouse trail fork (walkable + pulsing glow!)
     const mothStoneY = sampleIslandHeight(13.5, -31.8);
@@ -2660,13 +2751,13 @@ export class IslandWorld {
     addBox(5.4, 1.6, 24.7, 1.02 * 0.95, 1.08 * 0.95, 0.62 * 0.95, -Math.PI * 0.38);
 
     place('PROP_CRATE', 7.2, 1.6, 26.2, 0.25, 0.95);
-    addBox(7.2, 1.6, 26.2, 0.40 * 0.95, 0.40 * 0.95, 0.40 * 0.95, 0.25);
+    addBox(7.2, 1.6, 26.2, 0.4 * 0.95, 0.4 * 0.95, 0.4 * 0.95, 0.25);
 
     place('PROP_BARREL', 6.3, 1.6, 26.5, 0.0, 0.95);
     addCyl(6.3, 1.6, 26.5, 0.35 * 0.95, 0.45 * 0.95);
 
-    place('PROP_CRATE', -5.4, 1.6, 23.6, -0.35, 0.90);
-    addBox(-5.4, 1.6, 23.6, 0.40 * 0.90, 0.40 * 0.90, 0.40 * 0.90, -0.35);
+    place('PROP_CRATE', -5.4, 1.6, 23.6, -0.35, 0.9);
+    addBox(-5.4, 1.6, 23.6, 0.4 * 0.9, 0.4 * 0.9, 0.4 * 0.9, -0.35);
 
     place('PROP_BARREL', -4.7, 1.6, 24.2, 0.0, 0.92);
     addCyl(-4.7, 1.6, 24.2, 0.35 * 0.92, 0.45 * 0.92);
@@ -2707,8 +2798,8 @@ export class IslandWorld {
         const f1 = ((si + 1) / segs) * 2 - 1;
         const z0 = f0 * halfSpan;
         const z1 = f1 * halfSpan;
-        const y0 = fbY + (0.50 + 0.37 * Math.max(0, 1 - f0 * f0)) * 1.02;
-        const y1 = fbY + (0.50 + 0.37 * Math.max(0, 1 - f1 * f1)) * 1.02;
+        const y0 = fbY + (0.5 + 0.37 * Math.max(0, 1 - f0 * f0)) * 1.02;
+        const y1 = fbY + (0.5 + 0.37 * Math.max(0, 1 - f1 * f1)) * 1.02;
         const zm = (z0 + z1) * 0.5;
         const ym = (y0 + y1) * 0.5;
         const segLen = Math.hypot(z1 - z0, y1 - y0);
@@ -2754,7 +2845,15 @@ export class IslandWorld {
       }
       addCyl(lx, ly, lz, 0.14, 1.38);
       // Match overhanging hook/lantern head along local +Z so Meera cannot clip the lantern body
-      addBox(lx + Math.sin(yaw) * 0.42, ly + 1.95, lz + Math.cos(yaw) * 0.42, 0.18, 0.28, 0.18, yaw);
+      addBox(
+        lx + Math.sin(yaw) * 0.42,
+        ly + 1.95,
+        lz + Math.cos(yaw) * 0.42,
+        0.18,
+        0.28,
+        0.18,
+        yaw,
+      );
     });
   }
 
@@ -2954,7 +3053,12 @@ export class IslandWorld {
           return;
         }
       }
-      if (lampEmissiveSet.has(mat) || mat.emissive.r > 0.01 || mat.emissive.g > 0.01 || mat.emissive.b > 0.01) {
+      if (
+        lampEmissiveSet.has(mat) ||
+        mat.emissive.r > 0.01 ||
+        mat.emissive.g > 0.01 ||
+        mat.emissive.b > 0.01
+      ) {
         obj.castShadow = false;
         return;
       }
@@ -2963,8 +3067,7 @@ export class IslandWorld {
       const geom = obj.geometry as THREE.BufferGeometry;
       if (!(geom.getAttribute('color') instanceof THREE.BufferAttribute)) return;
 
-      const pbrKey =
-        mat.metalness > 0.25 ? 'metal' : mat.roughness < 0.78 ? 'painted' : 'matte';
+      const pbrKey = mat.metalness > 0.25 ? 'metal' : mat.roughness < 0.78 ? 'painted' : 'matte';
       // Split static full-detail GLBs into 4 spatial quadrants so hardware frustum culling
       // skips off-screen buildings/props with ZERO geometry degradation!
       const posCenter = obj.matrixWorld.elements;

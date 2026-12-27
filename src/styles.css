@@ -392,6 +392,7 @@ body,
 }
 
 .title-studio-link {
+  display: none;
   position: absolute;
   right: clamp(24px, 4vw, 52px);
   bottom: clamp(24px, 5vh, 44px);
@@ -403,6 +404,10 @@ body,
   padding-bottom: 2px;
   pointer-events: auto;
   transition: color 140ms ease, border-color 140ms ease;
+}
+
+body.dev-mode .title-studio-link {
+  display: inline-block;
 }
 
 .title-studio-link:hover {

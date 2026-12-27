@@ -38,10 +38,17 @@ All four include clips `Idle`, `Walk`, `Run`, `Jump`, `Talk`:
 | -------------------------- | -----: | ----: | ----------- | ------------------------------------------------------------------------------------------------------------ |
 | `PROP_CRANK_HANDLE.glb`    | 147 KB | 1,800 | `IdleFloat` | Slatted orchard apple crate + forged crank handle (`Pickup_Crank` hides on pickup via `crankHandleProxy.ts`) |
 | `PROP_LAMP_POLE.glb`       |  79 KB |   916 | `IdleSway`  | Hari Dada's ash wood lamp pole & brass diya cage (loaded via `lampPoleProxy.ts`)                             |
-| `PROP_OIL_FLASK.glb`       |  57 KB |   692 | —           | Coastal brass kalash oil & hearth-ember flask (wired in Phase 5)                                             |
-| `PROP_KEEPERS_LOGBOOK.glb` |  42 KB |   500 | —           | Open leather maritime journal on oak stand (Chapel altar, Phase 5)                                           |
-| `PROP_LOG_PAGE.glb`        |  18 KB |   216 | —           | Curled parchment log page with glowing wax seal (Marsh hub deck, Phase 5)                                    |
-| `PROP_HARBOR_SHIP.glb`     | 143 KB | 1,720 | `IdleBob`   | Coastal Indian kotia-inspired vessel with mast lanterns (offshore → sunrise arrival, Phases 3 & 5)           |
+| `PROP_OIL_FLASK.glb`       |  57 KB |   692 | —           | Coastal brass kalash oil & hearth-ember flask (Ch 1 ember, Ch 2 gear oil, Ch 3 reed wick)                   |
+| `PROP_KEEPERS_LOGBOOK.glb` |  42 KB |   500 | —           | Open leather maritime journal on oak stand (Chapel altar, Ch 4)                                             |
+| `PROP_LOG_PAGE.glb`        |  18 KB |   216 | —           | Curled parchment log page with glowing wax seal (Marsh hub deck, Ch 3)                                      |
+| `PROP_HARBOR_SHIP.glb`     | 143 KB | 1,720 | `IdleBob`   | Coastal Indian kotia-inspired vessel with mast lanterns (offshore → sunrise arrival, Ch 5 finale)           |
+
+## Audio Assets (CC0, `public/assets/audio/`)
+
+- `night_mystery.mp3` (`0.38 MB`) — *Ambient Relaxing Loop* by isaiah658 (CC0, crossfades with dawn theme)
+- `dawn_theme.mp3` (`2.12 MB`) — *First Light Particles* by yoiyami (CC0, plays from twilight through morning)
+- `ocean_waves.mp3` (`0.55 MB`) — *Sea and river wave sounds* (`VistulaShort.mp3`) by RandomMind (CC0, trimmed `48 s`, low-passed, distance-attenuated by shore proximity)
+- Full attribution and source links: [public/assets/audio/LICENSES.md](./public/assets/audio/LICENSES.md)
 
 ## Archive / Kit GLBs
 
